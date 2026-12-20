@@ -18,6 +18,13 @@ const SHARE_LABELS = {
   none: '共有しない',
 };
 
+const CUP_TEMPLATES = [
+  { name: '今週の5km', meters: 5000, days: 7 },
+  { name: '1kmタイムトライアル', meters: 1000, days: 3 },
+  { name: '10kmチャレンジ', meters: 10000, days: 14 },
+  { name: 'ハーフマラソン月間', meters: 21097.5, days: 30 },
+];
+
 export function createCommunityUI({
   E,
   call,
@@ -142,8 +149,7 @@ export function createCommunityUI({
       (share === 'none' ? '<p class="friend-note">共有しない設定のため、あなたの投稿・達成はフレンドに表示されません。</p>' : '') +
       (data.feed.length
         ? data.feed.map(p => postCard(p)).join('')
-        : '<p class="friend-note">まだアクティビティはありません。ランを保存したり、シャトルランやコンピューター対戦の結果が出ると自動でここに載ります。</p>') +
-      '<p class="friend-note">フィードはフレンドと同じチームのメンバーにだけ表示されます。一般公開はしません。</p>'
+        : '<p class="friend-note">まだ投稿はありません。ランを保存すると自己ベストなどが自動で載ります。</p>')
     );
   }
 
@@ -167,7 +173,7 @@ export function createCommunityUI({
             '<button class="cm-rank-row' + (r.you ? ' is-you' : '') + '" data-social="c-profile" data-id="' + E(r.id) + '"><b>' + (r.rank || '—') + '</b>' +
             monogram(r.name) + '<span>' + E(r.name) + (r.you ? '（あなた）' : '') + divisionChip(r.stats?.division) + '</span><strong>' + E(r.label) + '</strong></button>').join('')
         : '<p class="friend-note">' + (team ? 'チームのメンバーが参加すると表示されます。' : 'フレンドを追加するとランキングが表示されます。') + '</p>') +
-      '<p class="friend-note">距離・タイムはGPS計測の記録のみ。シャトルラン・Yo-Yoは自己申告。共有をオフにしている人は「非公開」です。</p>'
+''
     );
   }
 
@@ -179,12 +185,13 @@ export function createCommunityUI({
       '<article class="cm-cup"><div class="cm-cup-head"><div><span class="cm-status is-' + c.status + '">' + status + '</span><h3>' + E(c.name) + '</h3>' +
       '<small>' + distanceName(c.meters) + ' · ' + E(c.start) + '〜' + E(c.end) + ' · 主催 ' + E(c.host) + ' · ' + c.entrants.length + '人</small></div>' +
       '<button class="cm-code" data-social="c-copy" data-id="' + E(c.code) + '" aria-label="大会コードをコピー">' + E(c.code) + '</button></div>' +
-      '<p class="cm-cup-rule">期間内の' + (c.allowManual ? 'GPS完走記録・手入力記録（未検証表示）' : 'GPS完走記録') + 'のベストタイムで競います。距離ちょうどの「距離指定ラン」か大会モードで走ると自動で提出されます。</p>' +
+      '<p class="cm-cup-rule">期間中に' + distanceName(c.meters) + 'を走ると、ベストタイムが自動で載ります。</p>' +
       (c.ranking.length
         ? '<div class="cm-cup-table">' + c.ranking.slice(0, 10).map(r =>
             '<div class="' + (r.id === me().id ? 'is-you' : '') + '"><b>' + r.rank + '</b><span>' + E(r.name) + (r.source === 'manual' ? ' <em>未検証</em>' : '') + '</span><strong>' + clock(r.seconds) + '</strong></div>').join('') + '</div>'
         : '<p class="friend-note">まだ記録はありません。</p>') +
       '<div class="cm-cup-actions">' +
+      (c.status !== 'ended' ? '<button class="friend-secondary" data-social="c-invite" data-kind="cup" data-id="' + E(c.code) + '" data-label="' + E(c.name) + '">招待リンクを送る</button>' : '') +
       (canSubmit ? '<button class="friend-secondary" data-social="c-cup-submit" data-id="' + E(c.id) + '">記録を提出 ' + clock(best.seconds) + '</button>' : '') +
       (c.status !== 'ended'
         ? c.isHost
@@ -203,15 +210,14 @@ export function createCommunityUI({
           .map(([v, l]) => '<button data-social="c-cup-km" data-id="' + v + '" aria-pressed="' + (+drafts['cup-km'] === v) + '">' + l + '</button>').join('') + '</div>' +
         '<div class="cm-dates"><label>開始日<input data-social-input="cup-start" type="date" value="' + E(drafts['cup-start']) + '"></label><label>終了日<input data-social-input="cup-end" type="date" value="' + E(drafts['cup-end']) + '"></label></div>' +
         '<label class="cm-check"><input data-social-input="cup-manual" type="checkbox" ' + (drafts['cup-manual'] ? 'checked' : '') + '>ランニングマシン・手入力の記録も認める（未検証として表示）</label>' +
-        '<button class="friend-primary" data-social="c-cup-create">大会を開催する <span>›</span></button>' +
-        '<p class="friend-note">作成するとフレンドとチームのフィードにお知らせが載り、大会コードでエントリーできます。期間は最長2か月です。</p></div>'
-      : '<button class="friend-primary" data-social="c-cup-form">＋ 自分で大会を開催する <span>›</span></button>';
+        '<button class="friend-primary" data-social="c-cup-create">大会を開く <span>›</span></button></div>'
+      : '<h2 class="social-h2">大会を開く</h2><div class="cm-templates">' + CUP_TEMPLATES.map((t, i) =>
+          '<button data-social="c-cup-template" data-id="' + i + '"><b>' + t.name + '</b><small>' + distanceName(t.meters) + ' · ' + t.days + '日間</small></button>').join('') +
+        '<button data-social="c-cup-form"><b>自分で決める</b><small>名前・距離・期間</small></button></div>';
     return (
+      (data.cups.length ? data.cups.map(cupCard).join('') : '<p class="friend-note">大会を開くか、招待リンク・フィードからエントリーできます。</p>') +
       form +
-      '<h2 class="social-h2">コードでエントリー</h2><div class="social-add"><input data-social-input="cup-code" maxlength="8" placeholder="6文字の大会コード" value="' + E(drafts['cup-code']) + '" aria-label="大会コード"><button class="friend-secondary" data-social="c-cup-join">エントリー</button></div>' +
-      '<h2 class="social-h2">エントリー中の大会 <span>' + data.cups.length + '</span></h2>' +
-      (data.cups.length ? data.cups.map(cupCard).join('') : '<p class="friend-note">大会を開催するか、フレンドの大会にエントリーしましょう。</p>') +
-      '<p class="friend-note">全員同時スタートで競う場合は「レース › フレンド戦」のルームを使ってください。</p>'
+      '<div class="social-add"><input data-social-input="cup-code" maxlength="8" placeholder="大会コードで参加" value="' + E(drafts['cup-code']) + '" aria-label="大会コード"><button class="friend-secondary" data-social="c-cup-join">参加</button></div>'
     );
   }
 
@@ -221,11 +227,11 @@ export function createCommunityUI({
         ? data.teams.map(t =>
             '<article class="cm-team"><div><h3>' + E(t.name) + '</h3><small>' + t.members.length + '人 · ' + (t.role === 'coach' ? '管理者' : 'メンバー') + ' · コード </small><button class="cm-code" data-social="c-copy" data-id="' + E(t.code) + '">' + E(t.code) + '</button></div>' +
             '<div class="cm-team-members">' + t.members.slice(0, 12).map(m => monogram(m.name)).join('') + '</div>' +
-            '<div class="cm-cup-actions"><button class="friend-secondary" data-social="c-team-rank" data-id="' + E(t.id) + '">チーム内ランキング</button><button class="cm-link" data-social="c-team-leave" data-id="' + E(t.id) + '">退出</button></div></article>').join('')
-        : '<p class="friend-note">チームに参加すると、チーム内ランキングとチームメイトのアクティビティが見られます。</p>') +
-      '<h2 class="social-h2">チームを作る</h2><div class="social-add"><input data-social-input="team-name" maxlength="30" placeholder="例：ICU FC" value="' + E(drafts['team-name']) + '" aria-label="チーム名"><button class="friend-secondary" data-social="c-team-create">作成</button></div>' +
-      '<h2 class="social-h2">コードで参加</h2><div class="social-add"><input data-social-input="team-code" maxlength="8" placeholder="6文字のチームコード" value="' + E(drafts['team-code']) + '" aria-label="チームコード"><button class="friend-secondary" data-social="c-team-join">参加</button></div>' +
-      '<p class="friend-note">チームメイトには、あなたの共有範囲が「フレンドとチーム」か「チームのみ」のとき記録とアクティビティが表示されます。</p>'
+            '<div class="cm-cup-actions"><button class="friend-secondary" data-social="c-team-rank" data-id="' + E(t.id) + '">チーム内ランキング</button><button class="friend-secondary" data-social="c-invite" data-kind="team" data-id="' + E(t.code) + '" data-label="' + E(t.name) + '">招待リンク</button><button class="cm-link" data-social="c-team-leave" data-id="' + E(t.id) + '">退出</button></div></article>').join('')
+        : '<p class="friend-note">チームを作るか、招待リンクから参加するとチーム内ランキングが見られます。</p>') +
+      '<div class="social-add"><input data-social-input="team-name" maxlength="30" placeholder="新しいチーム名" value="' + E(drafts['team-name']) + '" aria-label="チーム名"><button class="friend-secondary" data-social="c-team-create">作成</button></div>' +
+      '<div class="social-add"><input data-social-input="team-code" maxlength="8" placeholder="チームコードで参加" value="' + E(drafts['team-code']) + '" aria-label="チームコード"><button class="friend-secondary" data-social="c-team-join">参加</button></div>' +
+''
     );
   }
 
@@ -310,6 +316,17 @@ export function createCommunityUI({
     if (a === 'c-metric') { rankMetric = id; redraw(); return; }
     if (a === 'c-cup-form') { showCupForm = true; redraw(); return; }
     if (a === 'c-cup-km') { drafts['cup-km'] = id; redraw(); return; }
+    if (a === 'c-cup-template') {
+      const t = CUP_TEMPLATES[+id];
+      if (!t || !confirm('「' + t.name + '」を今日から' + t.days + '日間開きますか？')) return;
+      const now = new Date();
+      const ok = await act('cup_create', {
+        name: t.name, meters: t.meters, start: dateKey(now),
+        end: dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + t.days - 1)), allowManual: false,
+      });
+      if (ok) { notify('大会を開きました。招待リンクで友達を呼べます。'); refresh(); }
+      return;
+    }
     if (a === 'c-team-rank') { rankScope = id; switchTab('rank'); return; }
     if (a === 'c-copy') {
       try { await navigator.clipboard.writeText(id); notify('コードをコピーしました。'); } catch { notify('コード：' + id); }
@@ -368,7 +385,14 @@ export function createCommunityUI({
     if (a === 'c-cup-cancel') { if (confirm('大会を中止しますか？参加者の記録も削除されます。')) await act('cup_cancel', { cupId: id }); return; }
   }
 
+  async function join(kind, code) {
+    const ok = await act(kind === 'team' ? 'team_join' : 'cup_join', { code }, { silent: false });
+    if (ok) refresh();
+    return ok;
+  }
+
   return {
+    join,
     render,
     click,
     input,

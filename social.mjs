@@ -4,13 +4,13 @@ import {clock,dateKey} from './core.mjs';
 import {createCommunityUI,COMMUNITY_TABS} from './community-ui.mjs';
 /* Friend directory: device profile, mutually approved connections, room invitations.
    Demo and server profiles/history are deliberately separate. */
-export function createSocialController({standalone=false,notify=()=>{},openRoom=()=>{},onChange=()=>{},getStats=()=>null,getRecords=()=>[],onCommunity=()=>{}}={}){
+export function createSocialController({openFriends=()=>{},standalone=false,notify=()=>{},openRoom=()=>{},onChange=()=>{},getStats=()=>null,getRecords=()=>[],onCommunity=()=>{}}={}){
  const E=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??f}catch{return f}};
  const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
  const key=k=>'vilta.social.v1.'+transport+'.'+k;
  let root=null,transport='checking',service=null,token=null,snapshot=null,init=null,error='',timer=null,busy=false,generation=0,profileName='',friendCode='',tab='friends',target=null,joinCode='',sampleCodes=[];
- let history=[];
+ let history=[],section=null,pending=null;
  const profile=()=>snapshot?.profile||null;
  const friends=()=>snapshot?.friends||[];
  const incoming=()=>snapshot?.incoming||[];
@@ -39,7 +39,7 @@ export function createSocialController({standalone=false,notify=()=>{},openRoom=
    if(!standalone&&typeof location!=='undefined'&&/^https?:$/.test(location.protocol)){try{const c=new AbortController(),tm=setTimeout(()=>c.abort(),2500);const r=await fetch('/api/friends/health',{signal:c.signal});clearTimeout(tm);if(r.ok&&(await r.json()).social===true)transport='server'}catch{}}
    if(transport!=='server'){transport='local';service=createSocialService({initial:read(key('directory'),[]),persist:rows=>write(key('directory'),rows)});}
    token=read(key('token'),null);history=read(key('history'),[]);
-   if(token)await request('state',{},true);if(profile())community.refresh();if(transport==='server')setInterval(()=>{if(profile()&&!document.hidden&&!busy&&(!root||!root.contains(document.activeElement)))request('state',{},true)},12000);onChange();draw();
+   if(token)await request('state',{},true);if(profile()){community.refresh();processPending()}if(transport==='server')setInterval(()=>{if(profile()&&!document.hidden&&!busy&&(!root||!root.contains(document.activeElement)))request('state',{},true)},12000);onChange();draw();
   })();return init;
  }
  async function register(name){
@@ -55,7 +55,7 @@ export function createSocialController({standalone=false,notify=()=>{},openRoom=
    }
    write(key('sampleCodes'),sampleCodes);if(previous.length!==3)seedDemoCommunity(samples);await request('state',{},true);
   }
-  community.reset();community.refresh();
+  community.reset();await community.refresh();processPending();
  }
  // Fictional demo activity so the feed, rankings and cups can be tried without other people. Local demo only.
  function seedDemoCommunity(samples){
@@ -77,14 +77,51 @@ export function createSocialController({standalone=false,notify=()=>{},openRoom=
   if(cup){run(ren,'cup_join',{code:cup.code});run(haru,'cup_submit',{cupId:cup.id,seconds:1312,date:day,source:'gps'});run(ren,'cup_submit',{cupId:cup.id,seconds:1205,date:day,source:'gps'})}
   run(haru,'post',{type:'note',data:{text:'週末は河川敷で10km。誰か一緒に走ろう！'}});
  }
- function rows(list){return list.map(p=>'<div class="social-person"><div class="social-monogram" aria-hidden="true">'+E(Array.from(p.name)[0]||'?')+'</div><div class="social-person-text"><b>'+E(p.name)+'</b><small><i class="'+(p.online?'online':'')+'"></i>'+ (demo()?'デモフレンド':p.online?'オンライン':'オフライン')+'</small></div><button class="social-action" data-social="race" data-id="'+E(p.id)+'">招待</button><button class="social-more" data-social="remove" data-id="'+E(p.id)+'" aria-label="'+E(p.name)+'をフレンドから削除">×</button></div>').join('')}
+ function rows(list){return list.map(p=>'<div class="social-person"><div class="social-monogram" aria-hidden="true">'+E(Array.from(p.name)[0]||'?')+'</div><div class="social-person-text"><button class="cm-name" data-social="c-profile" data-id="'+E(p.id)+'">'+E(p.name)+'</button><small><i class="'+(p.online?'online':'')+'"></i>'+ (demo()?'デモフレンド':p.online?'オンライン':'オフライン')+'</small></div><button class="social-action" data-social="race" data-id="'+E(p.id)+'">招待</button><button class="social-more" data-social="remove" data-id="'+E(p.id)+'" aria-label="'+E(p.name)+'をフレンドから削除">×</button></div>').join('')}
  function historyContent(){
   const rows=history.slice().sort((a,b)=>b.at-a.at);
   const stats=friends().map(f=>{const races=rows.filter(r=>r.kind==='gps'&&r.you.finished&&r.opponents.some(x=>x.profileId===f.id&&x.finished));let win=0,loss=0,draw=0;for(const r of races){const rival=r.opponents.find(x=>x.profileId===f.id);if(r.you.seconds<rival.seconds)win++;else if(r.you.seconds>rival.seconds)loss++;else draw++}return {...f,win,loss,draw,total:races.length}}).sort((a,b)=>b.win-a.win||a.loss-b.loss);
   return '<h2 class="social-h2">フレンド対戦成績</h2><p class="friend-note">GPS試験の両者完走した対戦のみ。デモは勝敗集計から除外。</p>'+ (stats.length?stats.map(s=>'<div class="social-stat"><b>'+E(s.name)+'</b><span>'+s.win+'勝 '+s.loss+'敗 '+s.draw+'分</span></div>').join(''):'<p class="friend-note">フレンドを登録すると表示されます。</p>')+'<h2 class="social-h2">対戦履歴</h2>'+ (rows.length?rows.map(r=>'<div class="social-history"><div><b>'+E(COURSES[r.course]?.label||'レース')+' · '+r.target/1000+' km</b><small>'+new Date(r.at).toLocaleDateString('ja-JP')+' · '+(r.kind==='demo'?'デモ':'GPS試験')+' · '+E(r.opponents.map(x=>x.name).join('、'))+'</small></div><div><strong>'+(r.you.finished?r.you.rank+'位':'未完走')+'</strong><small>'+(r.you.finished?clock(r.you.seconds):'—')+'</small></div></div>').join(''):'<p class="friend-note">対戦すると結果がここに残ります。</p>')+'<p class="friend-note">履歴はこの端末内に保存します。公式記録には反映しません。</p>';
  }
+ const inviteURL=(kind,code)=>{const u=new URL(typeof location!=='undefined'?location.href:'https://ykcoder3.github.io/vilta-play/');u.search='';u.hash='';u.searchParams.set(kind,code);return u.href};
+ async function shareLink(kind,code,label){
+  const url=inviteURL(kind,code),text=label+'\n'+url;
+  try{if(navigator.share){await navigator.share({title:'VILTA',text:label,url});return}}catch(e){if(e?.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(text);notify('招待リンクをコピーしました。LINEなどに貼り付けて送れます。')}catch{notify(url)}
+ }
+ // Invite links (?friend= / ?team= / ?cup=) are applied once a profile exists.
+ async function processPending(){
+  if(!pending||!profile())return;const {kind,code}=pending;pending=null;
+  if(kind==='friend'){if(code===profile().code)return;if(friends().some(f=>f.code===code))return;if(await request('request',{code}))notify('フレンド申請を送りました。承認されるとフレンドになります。')}
+  else if(kind==='team'){if(await community.join('team',code))notify('チームに参加しました。')}
+  else if(kind==='cup'){if(await community.join('cup',code))notify('大会にエントリーしました。')}
+ }
+ function registerCard(){
+  return '<div class="cm-start"><h2>ニックネームを決めてはじめる</h2><p>フレンドやチームの記録、フィード、大会が使えるようになります。</p><div class="social-add"><input data-social-input="name" maxlength="20" value="'+E(profileName)+'" placeholder="ニックネーム" aria-label="ニックネーム"><button class="friend-primary cm-start-btn" data-social="register">はじめる</button></div>'+(demo()?'<p class="friend-note">この体験版では、架空のフレンドとチームで試せます。</p>':'')+(error?'<p class="friend-note">'+E(error)+'</p>':'')+'</div>';
+ }
+ function friendsContent(){
+  const p=profile(),ic=incoming(),iv=invitations(),out=snapshot.outgoing,examples=demo()?(sampleCodes.length?sampleCodes:read(key('sampleCodes'),[])):[];
+  return '<div class="cm-me"><div><small>フレンドコード</small><strong>'+E(p.code)+'</strong></div><button class="friend-primary cm-invite" data-social="c-invite" data-kind="friend" data-id="'+E(p.code)+'">招待リンクを送る</button></div>'+
+   (iv.length?'<h2 class="social-h2">レース招待 <span>'+iv.length+'</span></h2>'+iv.map(i=>'<div class="social-person"><div class="social-person-text"><b>'+E(i.from.name)+'</b><small>ルーム '+E(i.code)+'</small></div><button class="social-action" data-social="join" data-id="'+E(i.id)+'">参加</button><button class="social-more" data-social="dismiss" data-id="'+E(i.id)+'" aria-label="招待を閉じる">×</button></div>').join(''):'')+
+   (ic.length?'<h2 class="social-h2">フレンド申請 <span>'+ic.length+'</span></h2>'+ic.map(f=>'<div class="social-person"><div class="social-person-text"><b>'+E(f.name)+'</b></div><button class="social-action" data-social="accept" data-id="'+E(f.id)+'">承認</button><button class="social-more" data-social="decline" data-id="'+E(f.id)+'" aria-label="申請を拒否">×</button></div>').join(''):'')+
+   '<h2 class="social-h2">フレンド <span>'+friends().length+'</span></h2>'+(friends().length?rows(friends()):'<p class="friend-note">招待リンクを送ると、相手が開くだけで申請が届きます。</p>')+
+   '<div class="social-add"><input data-social-input="code" maxlength="9" aria-label="フレンドコード" placeholder="コードで追加" value="'+E(friendCode)+'"><button class="friend-secondary" data-social="request">申請</button></div>'+
+   (examples.length?'<p class="friend-note">体験用コード '+examples.map(x=>E(x.name)+' '+E(x.code)).join(' / ')+'</p>':'')+
+   (out.length?'<h2 class="social-h2">承認待ち</h2>'+out.map(f=>'<div class="social-person"><b class="social-person-text">'+E(f.name)+'</b><button class="social-action" data-social="cancel" data-id="'+E(f.id)+'">取消</button></div>').join(''):'')+
+   '<button class="cm-row-link" data-social="c-profile" data-id="'+E(p.id)+'"><span>公開範囲・プロフィール</span><span>›</span></button>';
+ }
+ function sectionContent(){
+  if(community.viewing())return community.render('feed');
+  if(section==='friends')return friendsContent();
+  if(section==='history')return historyContent();
+  if(section==='teams'&&tab==='rank')return '<button class="race-back" data-social="tab" data-id="teams">‹ チーム一覧</button>'+community.render('rank');
+  if(section==='feed'){const n=incoming().length+invitations().length;return (n?'<button class="cm-row-link cm-alert" data-social="c-open-friends"><span>フレンド申請・招待が '+n+' 件あります</span><span>›</span></button>':'')+community.render('feed')}
+  return community.render(section);
+ }
+ function restoreFocus(fn){const active=root.contains(document.activeElement)?document.activeElement:null,keyName=active?.dataset?.socialInput,sel=active?.selectionStart;fn();if(keyName){const n=root.querySelector('[data-social-input="'+keyName+'"]');if(n){n.focus({preventScroll:true});try{n.setSelectionRange(sel,sel)}catch{}}}}
  function draw(){
   if(!root)return;
+  if(section){const html=transport==='checking'?'<p class="friend-note">読み込み中…</p>':!profile()?registerCard():sectionContent();restoreFocus(()=>{root.innerHTML='<div class="social-body cm-embed">'+html+'</div>'});return}
   const outer='<div class="social-hero"><h1>コミュニティ</h1><p>'+ (transport==='checking'?'接続を確認中…':demo()?'端末内デモ · 架空のフレンドのみ':'プライベート開発環境')+'</p></div><div class="social-body">';
   let html;
   if(transport==='checking')html='<p class="friend-note">接続を確認しています。</p>';
@@ -103,6 +140,8 @@ export function createSocialController({standalone=false,notify=()=>{},openRoom=
   const d=e.target.closest('[data-social]')?.dataset;if(!d)return;const a=d.social;
   if(a==='register'){await register(profileName);return}
   if(a==='tab'){tab=d.id;community.close();draw();if(isCommunityTab(tab)&&profile())community.refresh();return}
+  if(a==='c-invite'){const kind=d.kind||'friend';await shareLink(kind,d.id,kind==='friend'?profile().name+'さんからVILTAのフレンド招待':kind==='team'?'VILTAのチーム「'+(d.label||'')+'」への招待':'VILTAの大会「'+(d.label||'')+'」へのエントリー招待');return}
+  if(a==='c-open-friends'){openFriends();return}
   if(a.startsWith('c-')){if(a==='c-profile'&&!isCommunityTab(tab))tab='feed';await community.click(d,{switchTab:t=>{tab=t;community.close();draw()}});return}
   if(a==='copy'){try{await navigator.clipboard.writeText(profile().code);notify('フレンドコードをコピーしました。')}catch{notify('フレンドコード：'+profile().code)}return}
   if(a==='request'){const code=friendCode;if(await request('request',{code})){friendCode='';if(demo()){
@@ -115,7 +154,7 @@ export function createSocialController({standalone=false,notify=()=>{},openRoom=
   if(a==='remove'&&!confirm('このフレンドを解除しますか？'))return;
   if(['accept','decline','cancel','remove','dismiss'].includes(a))await request(a,{id:d.id});
  }
- async function mount(node){root=node;const gen=++generation;root.addEventListener('click',click);const onInput=e=>{const k=e.target.dataset?.socialInput;if(!k)return;if(k==='name')profileName=e.target.value;else if(k==='code')friendCode=e.target.value;else community.input(k,e.target.type==='checkbox'?e.target.checked:e.target.value)};root.addEventListener('input',onInput);root.addEventListener('change',onInput);draw();await ensure();if(gen!==generation)return;if(profile()){await request('state',{},true);community.refresh()}let polls=0;const poll=async()=>{if(gen!==generation||!root)return;if(profile()&&!busy&&!root.contains(document.activeElement)){await request('state',{},true);if(isCommunityTab(tab)&&++polls%3===0&&!community.viewing())community.refresh()}if(gen===generation&&root)timer=setTimeout(poll,3500)};timer=setTimeout(poll,3500)}
+ async function mount(node,opts={}){root=node;section=opts.section||null;if(section){tab=section;community.close()}const gen=++generation;root.addEventListener('click',click);const onInput=e=>{const k=e.target.dataset?.socialInput;if(!k)return;if(k==='name')profileName=e.target.value;else if(k==='code')friendCode=e.target.value;else community.input(k,e.target.type==='checkbox'?e.target.checked:e.target.value)};root.addEventListener('input',onInput);root.addEventListener('change',onInput);draw();await ensure();if(gen!==generation)return;if(profile()){await request('state',{},true);community.refresh()}let polls=0;const poll=async()=>{if(gen!==generation||!root)return;if(profile()&&!busy&&!root.contains(document.activeElement)){await request('state',{},true);if((isCommunityTab(tab)||['feed','cups','teams','rank'].includes(section))&&++polls%3===0&&!community.viewing())community.refresh()}if(gen===generation&&root)timer=setTimeout(poll,3500)};timer=setTimeout(poll,3500)}
  function unmount(){generation++;clearTimeout(timer);root=null;}
  async function sendInvite(id,session){if(!profile()||demo())return false;return request('invite',{id,code:session.code,roomToken:session.token})}
  function recordResult(room,selfId,rows){
@@ -125,5 +164,5 @@ export function createSocialController({standalone=false,notify=()=>{},openRoom=
   const clean=x=>({name:x.name,profileId:x.profileId||null,rank:x.rank,finished:x.finished&&!x.withdrawn,seconds:x.seconds});
   history=[{id,at:room.startAt,kind:room.kind,target:room.target,course:room.course,you:clean(you),opponents:rows.filter(x=>x.id!==selfId).map(clean)},...history].slice(0,100);storeHistory();onChange();
  }
- return {publish:(type,data)=>profile()?community.publish(type,data):Promise.resolve(false),refreshCommunity:()=>{if(profile())return community.refresh()},feedPreview:()=>community.feedPreview(),setTab:t=>{tab=t;community.close();draw()},ensure,mount,unmount,profile,friends,count,mode,sendInvite,recordResult,token:()=>token,target:()=>target,consumeTarget:()=>{const t=target;target=null;return t},consumeJoin:()=>{const c=joinCode;joinCode='';return c},markup:()=>'<section id="social-root" class="friend-root social-root"></section>'};
+ return {setPending:(kind,code)=>{pending={kind,code:String(code||'').toUpperCase().replace(/[^A-Z2-9]/g,'')};if(profile())processPending()},publish:(type,data)=>profile()?community.publish(type,data):Promise.resolve(false),refreshCommunity:()=>{if(profile())return community.refresh()},feedPreview:()=>community.feedPreview(),setTab:t=>{tab=t;community.close();draw()},ensure,mount,unmount,profile,friends,count,mode,sendInvite,recordResult,token:()=>token,target:()=>target,consumeTarget:()=>{const t=target;target=null;return t},consumeJoin:()=>{const c=joinCode;joinCode='';return c},markup:()=>'<section id="social-root" class="friend-root social-root"></section>'};
 }

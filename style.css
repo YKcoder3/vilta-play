@@ -929,3 +929,65 @@
 .home-activity b{flex:none;max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .home-activity span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#dfe7e4}
 .dashboard-friends{border-top:1px solid #b7c3bd55!important}
+
+/* v0.11 phone-first cleanup: slim headers, larger text, embedded community sections, in-app camera */
+#shell .scene-hero{height:156px;min-height:0;padding:58px 20px 14px}
+#shell .game-lobby .scene-hero{height:190px}
+#shell .scene-title h1{font-size:30px;letter-spacing:-1px;margin:0 0 4px}
+#shell .scene-title p{font-size:13px;margin:0}
+#shell .scene-title small{display:none}
+#shell .history-cover{height:auto;min-height:156px}
+#shell .history-title h1{font-size:26px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#shell .record-total strong{font-size:38px}
+.my-division{font-size:11px;font-weight:900;letter-spacing:.06em;color:#172b3d;background:var(--div);border-radius:3px;padding:3px 7px;line-height:1.3}
+.my-tabs{display:grid;grid-template-columns:repeat(4,1fr);background:#122330;border-bottom:1px solid #35515c;position:sticky;top:65px;z-index:5}
+.my-tabs button{background:none;color:#a9bcc1;font-size:14px;font-weight:800;min-height:48px;border-bottom:3px solid transparent;display:flex;align-items:center;justify-content:center;gap:5px}
+.my-tabs button[aria-selected=true]{color:#fff1df;border-color:#e7624e}
+.my-badge{font-style:normal;background:#e7624e;color:#fff;font-size:10px;border-radius:9px;padding:1px 6px}
+.social-embed{min-height:0!important;background:transparent!important}
+.cm-embed{padding:0!important}
+.cm-embed .friend-note,.friend-note{font-size:13px;color:#b9cacd}
+.cm-embed .social-h2{font-size:16px;margin-top:22px}
+.hub-h2{font-size:18px;font-weight:900;color:#fff1df;margin:26px 0 4px;padding-bottom:8px;border-bottom:1px solid #758b8f}
+.team-groups{color:#f5eee0;padding:0 0 10px}
+.team-groups .hub-h2{margin-top:16px}
+#shell .dashboard-arena{min-height:0;padding-top:clamp(160px,25dvh,250px);padding-bottom:18px}
+.dashboard-start{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:12px;background:#e7624e;color:#fff8e9;border-radius:6px;padding:14px 16px;font-size:16px;font-weight:900;box-shadow:0 3px 0 #a43c30}
+.home-feed-section{background:#122330;color:#f5eee0;padding:6px 20px calc(96px + env(safe-area-inset-bottom))}
+.home-feed-head{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #758b8f;padding:14px 0 8px}
+.home-feed-head h2{margin:0;font-size:19px;font-weight:900;color:#fff1df}
+.home-feed-head .text-action,.team-groups .text-action{color:#f2b9a0;background:none;font-weight:800;font-size:13px}
+.cm-start{border:1px solid #3d5862;background:#172d39;border-radius:10px;padding:16px;margin:14px 0}
+.cm-start h2{margin:0 0 6px;font-size:17px;color:#fff1df}.cm-start p{margin:0 0 4px;font-size:13px;color:#c2d1d1;line-height:1.6}
+.cm-start .social-add{margin:12px 0 0}.cm-start-btn{width:auto!important;flex:none;padding:12px 18px!important}
+.cm-me{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid #3d5862;background:#172d39;border-radius:10px;padding:14px;margin:14px 0 4px}
+.cm-me small{display:block;font-size:11px;color:#a9bec4}.cm-me strong{font-size:20px;letter-spacing:.12em;color:#f4cbb1;font-variant-numeric:tabular-nums}
+.cm-invite{width:auto!important;flex:none;padding:11px 14px!important;font-size:14px}
+.cm-row-link{display:flex;align-items:center;justify-content:space-between;width:100%;background:none;color:#e9e2d4;border-bottom:1px solid #35515c;padding:14px 0;font-size:14px;font-weight:800;text-align:left;min-height:48px}
+.cm-row-link span:last-child{color:#ed9b86;font-size:20px}
+.cm-alert{background:#e7624e22;border:1px solid #e7624e88;border-radius:8px;padding:12px 14px;margin:12px 0 0;color:#ffd9c8}
+.my-settings{margin-top:20px}
+.cm-templates{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 14px}
+.cm-templates button{background:#172d39;border:1px solid #3d5862;border-radius:8px;color:#f5eee0;text-align:left;padding:12px;display:flex;flex-direction:column;gap:3px;min-height:64px!important}
+.cm-templates b{font-size:14px}.cm-templates small{font-size:11px;color:#a9bec4}
+.cm-post-body b{font-size:16px}
+.cm-name{font-size:15px}
+.lobby-safety{font-size:12px!important}
+.lobby-safety-ok{font-size:12px;color:#61767c;margin:4px 0 10px}
+.race-hub-content .social-embed{color:#f5eee0}
+/* camera */
+.camera-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:54px;border:2px dashed #b9b3a4;background:#fffaf0;color:var(--ink);border-radius:10px;font-size:16px;font-weight:900;margin:4px 0 8px}
+.camera-btn span{font-size:20px}
+body.camera-open{overflow:hidden}
+.camera-overlay{position:fixed;inset:0;z-index:100;background:#000;display:flex;align-items:center;justify-content:center}
+.camera-video,.camera-shot{width:100%;height:100%;object-fit:cover}
+.camera-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;color:#fff;font-weight:800;background:linear-gradient(#0009,transparent)}
+.camera-icon{width:44px;height:44px;border-radius:50%;background:#0006;color:#fff;font-size:20px;border:1px solid #fff5}
+.camera-bottom{position:absolute;left:0;right:0;bottom:0;padding:20px 20px calc(28px + env(safe-area-inset-bottom));display:flex;justify-content:center;background:linear-gradient(transparent,#000a)}
+.camera-shutter{width:76px;height:76px;border-radius:50%;background:#fff;border:6px solid #ffffff66;box-shadow:0 0 0 3px #fff}
+.camera-shutter:active{transform:scale(.94)}
+.camera-review{display:flex;gap:12px;width:100%;max-width:420px}
+.camera-review[hidden],.camera-live[hidden]{display:none}
+.camera-text,.camera-use{flex:1;min-height:54px;border-radius:10px;font-size:16px;font-weight:900}
+.camera-text{background:#0008;color:#fff;border:1px solid #fff7}.camera-use{background:#e7624e;color:#fff}
+@media(min-width:700px){#shell .dashboard-arena{min-height:460px;padding-top:0}.home-feed-section{padding-left:40px;padding-right:40px}}
