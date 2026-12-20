@@ -97,7 +97,7 @@ export function createSocialController({runCup=()=>{},openCups=()=>{},openFriend
   else if(kind==='cup'){if(await community.join('cup',code))notify('大会にエントリーしました。')}
  }
  function registerCard(){
-  return '<div class="cm-start"><h2>ニックネームを決めてはじめる</h2><p>フレンドやチームの記録、フィード、大会が使えるようになります。</p><div class="social-add"><input data-social-input="name" maxlength="20" value="'+E(profileName)+'" placeholder="ニックネーム" aria-label="ニックネーム"><button class="friend-primary cm-start-btn" data-social="register">はじめる</button></div>'+(demo()?'<p class="friend-note">この体験版では、架空のフレンドとチームで試せます。</p>':'')+(error?'<p class="friend-note">'+E(error)+'</p>':'')+'</div>';
+  return '<div class="cm-start"><label for="nickname-input">ニックネーム</label><div class="social-add"><input id="nickname-input" data-social-input="name" maxlength="20" value="'+E(profileName)+'" placeholder="名前を入力" aria-label="ニックネーム"><button class="friend-primary cm-start-btn" data-social="register">はじめる</button></div>'+(demo()?'<p class="friend-note">体験版・架空のフレンドとチーム</p>':'')+(error?'<p class="friend-note">'+E(error)+'</p>':'')+'</div>';
  }
  function friendsContent(){
   const p=profile(),ic=incoming(),iv=invitations(),out=snapshot.outgoing,examples=demo()?(sampleCodes.length?sampleCodes:read(key('sampleCodes'),[])):[];
@@ -170,3 +170,4 @@ export function createSocialController({runCup=()=>{},openCups=()=>{},openFriend
  }
  return {setPending:(kind,code)=>{pending={kind,code:String(code||'').toUpperCase().replace(/[^A-Z2-9]/g,'')};if(profile())processPending()},publish:(type,data)=>profile()?community.publish(type,data):Promise.resolve(false),refreshCommunity:()=>{if(profile())return community.refresh()},feedPreview:()=>community.feedPreview(),setTab:t=>{tab=t;community.close();draw()},ensure,mount,unmount,profile,friends,count,mode,sendInvite,recordResult,token:()=>token,target:()=>target,consumeTarget:()=>{const t=target;target=null;return t},consumeJoin:()=>{const c=joinCode;joinCode='';return c},markup:()=>'<section id="social-root" class="friend-root social-root"></section>'};
 }
+
