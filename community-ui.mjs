@@ -26,6 +26,8 @@ const CUP_TEMPLATES = [
 ];
 
 export function createCommunityUI({
+  runCup = () => {},
+  openCups = () => {},
   E,
   call,
   notify = () => {},
@@ -191,6 +193,7 @@ export function createCommunityUI({
             '<div class="' + (r.id === me().id ? 'is-you' : '') + '"><b>' + r.rank + '</b><span>' + E(r.name) + (r.source === 'manual' ? ' <em>未検証</em>' : '') + '</span><strong>' + clock(r.seconds) + '</strong></div>').join('') + '</div>'
         : '<p class="friend-note">まだ記録はありません。</p>') +
       '<div class="cm-cup-actions">' +
+      (c.status === 'open' ? '<button class="friend-primary cm-run" data-social="c-cup-run" data-id="' + E(c.id) + '">この大会を走る</button>' : '') +
       (c.status !== 'ended' ? '<button class="friend-secondary" data-social="c-invite" data-kind="cup" data-id="' + E(c.code) + '" data-label="' + E(c.name) + '">招待リンクを送る</button>' : '') +
       (canSubmit ? '<button class="friend-secondary" data-social="c-cup-submit" data-id="' + E(c.id) + '">記録を提出 ' + clock(best.seconds) + '</button>' : '') +
       (c.status !== 'ended'
@@ -214,8 +217,16 @@ export function createCommunityUI({
       : '<h2 class="social-h2">大会を開く</h2><div class="cm-templates">' + CUP_TEMPLATES.map((t, i) =>
           '<button data-social="c-cup-template" data-id="' + i + '"><b>' + t.name + '</b><small>' + distanceName(t.meters) + '　' + t.days + '日間</small></button>').join('') +
         '<button data-social="c-cup-form"><b>自分で決める</b><small>名前・距離・期間</small></button></div>';
+    const today = dateKey(new Date());
+    const joined = new Set(data.cups.map(c => c.id));
+    const others = data.feed.filter(p => p.type === 'cup_created' && !p.mine && !joined.has(p.data.cupId) && p.data.end >= today);
     return (
-      (data.cups.length ? data.cups.map(cupCard).join('') : '<p class="friend-note">大会を開くか、招待リンク・フィードからエントリーできます。</p>') +
+      (data.cups.length ? data.cups.map(cupCard).join('') : '<p class="friend-note">大会を開くか、フレンドの大会にエントリーしましょう。</p>') +
+      (others.length
+        ? '<h2 class="social-h2">フレンドの大会</h2>' + others.map(p =>
+            '<div class="cm-open-cup"><div><b>' + E(p.data.name) + '</b><small>' + E(p.author.name) + '　' + distanceName(p.data.meters) + '　' + E(p.data.start.slice(5).replace('-', '/')) + '〜' + E(p.data.end.slice(5).replace('-', '/')) + '</small></div>' +
+            '<button class="friend-secondary" data-social="c-cup-join" data-id="' + E(p.data.code) + '">エントリー</button></div>').join('')
+        : '') +
       form +
       '<div class="social-add"><input data-social-input="cup-code" maxlength="8" placeholder="大会コードで参加" value="' + E(drafts['cup-code']) + '" aria-label="大会コード"><button class="friend-secondary" data-social="c-cup-join">参加</button></div>'
     );
@@ -290,6 +301,33 @@ export function createCommunityUI({
     return tab === 'rank' ? rankTab() : tab === 'cups' ? cupsTab() : tab === 'teams' ? teamsTab() : feedTab();
   }
 
+  // Tournament notices for the home screen: cups you entered plus friends' cups you can still join.
+  function announcements() {
+    if (!data) return '';
+    const today = dateKey(new Date());
+    const mine = data.cups.filter(c => c.status !== 'ended');
+    const joined = new Set(data.cups.map(c => c.id));
+    const open = data.feed
+      .filter(p => p.type === 'cup_created' && !p.mine && !joined.has(p.data.cupId) && p.data.end >= today)
+      .map(p => p.data);
+    const card = (c, entered) => {
+      const myRank = entered ? c.ranking.find(r => r.id === me().id) : null;
+      const status = entered ? c.status : (c.start > today ? 'upcoming' : 'open');
+      return '<div class="cup-card"><span class="cm-status is-' + status + '">' + (status === 'open' ? '開催中' : '開催前') + '</span>' +
+        '<b>' + E(c.name) + '</b><strong class="num">' + E(distanceName(c.meters)) + '</strong>' +
+        '<small>' + E(c.start.slice(5).replace('-', '/')) + '〜' + E(c.end.slice(5).replace('-', '/')) + (entered ? '　' + c.entrants.length + '人' : '') + '</small>' +
+        (myRank ? '<p class="cup-rank">いま <b class="num">' + myRank.rank + '</b>位</p>' : '') +
+        (entered
+          ? (c.status === 'open' ? '<button class="friend-primary" data-social="c-cup-run" data-id="' + E(c.id) + '">走る</button>' : '<button class="friend-secondary" data-social="c-goto-cups">詳細</button>')
+          : '<button class="friend-secondary" data-social="c-cup-join" data-id="' + E(c.code) + '">エントリー</button>') +
+        '</div>';
+    };
+    const cards = [...mine.map(c => card(c, true)), ...open.map(c => card(c, false))];
+    return '<div class="home-block"><div class="home-block-head"><h2>大会のお知らせ</h2><button class="text-action" data-social="c-goto-cups">大会一覧</button></div>' +
+      (cards.length ? '<div class="cup-strip">' + cards.join('') + '</div>'
+        : '<button class="cm-row-link" data-social="c-goto-cups"><span>大会を開いて友達を誘う</span><span>›</span></button>') + '</div>';
+  }
+
   function feedPreview() {
     const items = (data?.feed || []).slice(0, 3);
     if (!items.length) return '';
@@ -316,6 +354,8 @@ export function createCommunityUI({
     if (a === 'c-metric') { rankMetric = id; redraw(); return; }
     if (a === 'c-cup-form') { showCupForm = true; redraw(); return; }
     if (a === 'c-cup-km') { drafts['cup-km'] = id; redraw(); return; }
+    if (a === 'c-cup-run') { const cup = data?.cups.find(c => c.id === id); if (cup) runCup(cup); return; }
+    if (a === 'c-goto-cups') { openCups(); return; }
     if (a === 'c-cup-template') {
       const t = CUP_TEMPLATES[+id];
       if (!t || !confirm('「' + t.name + '」を今日から' + t.days + '日間開きますか？')) return;
@@ -393,6 +433,7 @@ export function createCommunityUI({
 
   return {
     join,
+    announcements,
     render,
     click,
     input,

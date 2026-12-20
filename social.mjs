@@ -4,7 +4,7 @@ import {clock,dateKey} from './core.mjs';
 import {createCommunityUI,COMMUNITY_TABS} from './community-ui.mjs';
 /* Friend directory: device profile, mutually approved connections, room invitations.
    Demo and server profiles/history are deliberately separate. */
-export function createSocialController({openFriends=()=>{},standalone=false,notify=()=>{},openRoom=()=>{},onChange=()=>{},getStats=()=>null,getRecords=()=>[],onCommunity=()=>{}}={}){
+export function createSocialController({runCup=()=>{},openCups=()=>{},openFriends=()=>{},standalone=false,notify=()=>{},openRoom=()=>{},onChange=()=>{},getStats=()=>null,getRecords=()=>[],onCommunity=()=>{}}={}){
  const E=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??f}catch{return f}};
  const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
@@ -24,7 +24,7 @@ export function createSocialController({openFriends=()=>{},standalone=false,noti
   const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),5000);
   try{const r=await fetch('/api/social/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:ctl.signal});const x=await r.json();if(!r.ok){const er=new Error(x.error||'接続できません');er.status=r.status;throw er}return x}finally{clearTimeout(tm)}
  }
- const community=createCommunityUI({E,call:data=>api({token,...data}),notify,getStats,getRecords,redraw:()=>draw(),onUpdate:()=>onCommunity()});
+ const community=createCommunityUI({runCup,openCups,E,call:data=>api({token,...data}),notify,getStats,getRecords,redraw:()=>draw(),onUpdate:()=>onCommunity()});
  const isCommunityTab=t=>COMMUNITY_TABS.some(([id])=>id===t);
  function acceptData(x){snapshot=x;if(x.token){token=x.token;if(!write(key('token'),token))notify('プロフィールを端末に保存できませんでした。')}error='';onChange();draw()}
  async function request(action,params={},silent=false){
@@ -110,12 +110,16 @@ export function createSocialController({openFriends=()=>{},standalone=false,noti
    (out.length?'<h2 class="social-h2">承認待ち</h2>'+out.map(f=>'<div class="social-person"><b class="social-person-text">'+E(f.name)+'</b><button class="social-action" data-social="cancel" data-id="'+E(f.id)+'">取消</button></div>').join(''):'')+
    '<button class="cm-row-link" data-social="c-profile" data-id="'+E(p.id)+'"><span>公開範囲・プロフィール</span><span>›</span></button>';
  }
+ function friendStrip(){
+  const list=friends(),p=profile();
+  return '<div class="home-block"><div class="home-block-head"><h2>フレンド <span>'+list.length+'</span></h2><button class="text-action" data-social="c-open-friends">すべて見る</button></div><div class="friend-strip">'+list.slice(0,12).map(f=>'<button class="fs-item" data-social="c-profile" data-id="'+E(f.id)+'"><span class="cm-avatar">'+E(Array.from(f.name)[0]||'?')+'</span><small>'+E(f.name)+'</small></button>').join('')+'<button class="fs-item fs-add" data-social="c-invite" data-kind="friend" data-id="'+E(p.code)+'"><span class="cm-avatar">＋</span><small>招待する</small></button></div></div>';
+ }
  function sectionContent(){
   if(community.viewing())return community.render('feed');
   if(section==='friends')return friendsContent();
   if(section==='history')return historyContent();
   if(section==='teams'&&tab==='rank')return '<button class="race-back" data-social="tab" data-id="teams">‹ チーム一覧</button>'+community.render('rank');
-  if(section==='feed'){const n=incoming().length+invitations().length;return (n?'<button class="cm-row-link cm-alert" data-social="c-open-friends"><span>フレンド申請・招待が '+n+' 件あります</span><span>›</span></button>':'')+community.render('feed')}
+  if(section==='feed'){const n=incoming().length+invitations().length;return friendStrip()+(n?'<button class="cm-row-link cm-alert" data-social="c-open-friends"><span>フレンド申請・招待が '+n+' 件あります</span><span>›</span></button>':'')+community.announcements()+'<div class="home-block-head"><h2>フィード</h2></div>'+community.render('feed')}
   return community.render(section);
  }
  function restoreFocus(fn){const active=root.contains(document.activeElement)?document.activeElement:null,keyName=active?.dataset?.socialInput,sel=active?.selectionStart;fn();if(keyName){const n=root.querySelector('[data-social-input="'+keyName+'"]');if(n){n.focus({preventScroll:true});try{n.setSelectionRange(sel,sel)}catch{}}}}
