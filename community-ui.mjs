@@ -121,7 +121,7 @@ export function createCommunityUI({
       '<button class="cm-name" data-social="c-profile" data-id="' + E(p.author.id) + '">' + E(p.author.name) + '</button>' +
       '<small>' + timeAgo(p.at) + '</small>' +
       (p.mine && !compact ? '<button class="cm-x" data-social="c-delete-post" data-id="' + E(p.id) + '" aria-label="投稿を削除">×</button>' : '') +
-      '</div><div class="cm-post-body"><span class="cm-icon" aria-hidden="true">' + t.icon + '</span><div><b>' + E(t.title) + '</b>' +
+      '</div><div class="cm-post-body"><div>' + (t.tag ? '<span class="cm-ribbon">' + t.tag + '</span>' : '') + '<b>' + E(t.title) + '</b>' +
       (t.detail ? '<small>' + E(t.detail) + '</small>' : '') + '</div></div>' +
       (p.type === 'cup_created' && !cup && !p.mine && !compact
         ? '<button class="social-action cm-entry" data-social="c-cup-join" data-id="' + E(p.data.code) + '">この大会にエントリー</button>'
@@ -145,7 +145,7 @@ export function createCommunityUI({
     const share = data.share;
     return (
       '<div class="cm-composer"><textarea data-social-input="note" maxlength="140" rows="2" placeholder="今日のラン、次の目標、仲間への一言">' + E(drafts.note) + '</textarea>' +
-      '<div><small>公開範囲：' + SHARE_LABELS[share] + ' · <button class="cm-link" data-social="c-profile" data-id="' + E(me().id) + '">変更</button></small><button class="friend-secondary" data-social="c-post">投稿</button></div></div>' +
+      '<div><small>公開範囲：' + SHARE_LABELS[share] + '　<button class="cm-link" data-social="c-profile" data-id="' + E(me().id) + '">変更</button></small><button class="friend-secondary" data-social="c-post">投稿</button></div></div>' +
       (share === 'none' ? '<p class="friend-note">共有しない設定のため、あなたの投稿・達成はフレンドに表示されません。</p>' : '') +
       (data.feed.length
         ? data.feed.map(p => postCard(p)).join('')
@@ -167,7 +167,7 @@ export function createCommunityUI({
       scopes.map(([id, label]) => '<button data-social="c-scope" data-id="' + E(id) + '" aria-pressed="' + (id === rankScope) + '">' + E(label) + '</button>').join('') +
       '</div><div class="cm-chips cm-metrics" role="group" aria-label="種目">' +
       METRICS.map(m => '<button data-social="c-metric" data-id="' + m.id + '" aria-pressed="' + (m.id === rankMetric) + '">' + m.label + '</button>').join('') +
-      '</div><h2 class="social-h2">' + E(team ? team.name : 'フレンド内') + ' · ' + metric.label + (metric.better === 'low' ? ' 自己ベスト' : '') + '</h2>' +
+      '</div><h2 class="social-h2">' + E(team ? team.name : 'フレンド内') + '　' + metric.label + (metric.better === 'low' ? ' 自己ベスト' : '') + '</h2>' +
       (rows.length > 1
         ? rows.map(r =>
             '<button class="cm-rank-row' + (r.you ? ' is-you' : '') + '" data-social="c-profile" data-id="' + E(r.id) + '"><b>' + (r.rank || '—') + '</b>' +
@@ -183,7 +183,7 @@ export function createCommunityUI({
     const status = { upcoming: '開催前', open: '開催中', ended: '終了' }[c.status];
     return (
       '<article class="cm-cup"><div class="cm-cup-head"><div><span class="cm-status is-' + c.status + '">' + status + '</span><h3>' + E(c.name) + '</h3>' +
-      '<small>' + distanceName(c.meters) + ' · ' + E(c.start) + '〜' + E(c.end) + ' · 主催 ' + E(c.host) + ' · ' + c.entrants.length + '人</small></div>' +
+      '<small>' + distanceName(c.meters) + '　' + E(c.start) + '〜' + E(c.end) + '　主催 ' + E(c.host) + '　' + c.entrants.length + '人</small></div>' +
       '<button class="cm-code" data-social="c-copy" data-id="' + E(c.code) + '" aria-label="大会コードをコピー">' + E(c.code) + '</button></div>' +
       '<p class="cm-cup-rule">期間中に' + distanceName(c.meters) + 'を走ると、ベストタイムが自動で載ります。</p>' +
       (c.ranking.length
@@ -212,7 +212,7 @@ export function createCommunityUI({
         '<label class="cm-check"><input data-social-input="cup-manual" type="checkbox" ' + (drafts['cup-manual'] ? 'checked' : '') + '>ランニングマシン・手入力の記録も認める（未検証として表示）</label>' +
         '<button class="friend-primary" data-social="c-cup-create">大会を開く <span>›</span></button></div>'
       : '<h2 class="social-h2">大会を開く</h2><div class="cm-templates">' + CUP_TEMPLATES.map((t, i) =>
-          '<button data-social="c-cup-template" data-id="' + i + '"><b>' + t.name + '</b><small>' + distanceName(t.meters) + ' · ' + t.days + '日間</small></button>').join('') +
+          '<button data-social="c-cup-template" data-id="' + i + '"><b>' + t.name + '</b><small>' + distanceName(t.meters) + '　' + t.days + '日間</small></button>').join('') +
         '<button data-social="c-cup-form"><b>自分で決める</b><small>名前・距離・期間</small></button></div>';
     return (
       (data.cups.length ? data.cups.map(cupCard).join('') : '<p class="friend-note">大会を開くか、招待リンク・フィードからエントリーできます。</p>') +
@@ -225,7 +225,7 @@ export function createCommunityUI({
     return (
       (data.teams.length
         ? data.teams.map(t =>
-            '<article class="cm-team"><div><h3>' + E(t.name) + '</h3><small>' + t.members.length + '人 · ' + (t.role === 'coach' ? '管理者' : 'メンバー') + ' · コード </small><button class="cm-code" data-social="c-copy" data-id="' + E(t.code) + '">' + E(t.code) + '</button></div>' +
+            '<article class="cm-team"><div><h3>' + E(t.name) + '</h3><small>' + t.members.length + '人　' + (t.role === 'coach' ? '管理者' : 'メンバー') + '　コード </small><button class="cm-code" data-social="c-copy" data-id="' + E(t.code) + '">' + E(t.code) + '</button></div>' +
             '<div class="cm-team-members">' + t.members.slice(0, 12).map(m => monogram(m.name)).join('') + '</div>' +
             '<div class="cm-cup-actions"><button class="friend-secondary" data-social="c-team-rank" data-id="' + E(t.id) + '">チーム内ランキング</button><button class="friend-secondary" data-social="c-invite" data-kind="team" data-id="' + E(t.code) + '" data-label="' + E(t.name) + '">招待リンク</button><button class="cm-link" data-social="c-team-leave" data-id="' + E(t.id) + '">退出</button></div></article>').join('')
         : '<p class="friend-note">チームを作るか、招待リンクから参加するとチーム内ランキングが見られます。</p>') +
@@ -297,7 +297,7 @@ export function createCommunityUI({
       '<div class="home-activity"><span class="home-activity-title">アクティビティ</span>' +
       items.map(p => {
         const t = postText(p);
-        return '<p><i>' + t.icon + '</i><b>' + E(p.author.name) + '</b><span>' + E(t.title) + '</span></p>';
+        return '<p><b>' + E(p.author.name) + '</b><span>' + E(t.title) + '</span></p>';
       }).join('') +
       '</div>'
     );

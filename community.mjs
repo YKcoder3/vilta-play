@@ -82,27 +82,27 @@ export function postText(post) {
   const d = post.data || {};
   switch (post.type) {
     case 'note':
-      return { icon: '✎', title: d.text, detail: '' };
+      return { tag: '', title: d.text, detail: '' };
     case 'run':
-      return { icon: '↗', title: km(d.meters) + ' を ' + clock(d.seconds) + ' で走った', detail: d.source === 'manual' ? '手入力・未検証' : 'GPS計測' };
+      return { tag: 'ラン', title: km(d.meters) + ' を ' + clock(d.seconds) + ' で走った', detail: d.source === 'manual' ? '手入力・未検証' : 'GPS計測' };
     case 'pb':
-      return { icon: '★', title: distanceName(d.meters) + ' 自己ベスト更新 ' + clock(d.seconds), detail: 'GPS計測' };
+      return { tag: '自己ベスト', title: distanceName(d.meters) + ' 自己ベスト更新 ' + clock(d.seconds), detail: 'GPS計測' };
     case 'cpu_win':
-      return { icon: '⚑', title: 'コンピューター「' + d.level + '」に勝利', detail: km(d.meters) + ' · ' + clock(d.seconds) };
+      return { tag: '勝利', title: 'コンピューター「' + d.level + '」に勝利', detail: km(d.meters) + '　' + clock(d.seconds) };
     case 'shuttle':
-      return { icon: '⇄', title: 'シャトルラン ' + d.count + ' 回クリア', detail: '自己申告' };
+      return { tag: '体力テスト', title: 'シャトルラン ' + d.count + ' 回クリア', detail: '自己申告' };
     case 'yoyo':
-      return { icon: '⏱', title: 'Yo-Yo IR1 ' + d.meters + ' m クリア', detail: '自己申告' };
+      return { tag: '体力テスト', title: 'Yo-Yo IR1 ' + d.meters + ' m クリア', detail: '自己申告' };
     case 'division_up': {
       const info = divisionInfo(d.division);
-      return { icon: '▲', title: 'Division ' + (info ? info.name : d.division) + ' にアップ', detail: '暫定Division' };
+      return { tag: 'Division', title: 'Division ' + (info ? info.name : d.division) + ' にアップ', detail: '暫定Division' };
     }
     case 'cup_created':
-      return { icon: '◆', title: '大会「' + d.name + '」を開催', detail: distanceName(d.meters) + ' · ' + d.start + '〜' + d.end + ' · コード ' + d.code };
+      return { tag: '大会', title: '大会「' + d.name + '」を開催', detail: distanceName(d.meters) + '　' + d.start + '〜' + d.end + '　コード ' + d.code };
     case 'cup_place':
-      return { icon: '🏅', title: '「' + d.name + '」で ' + d.rank + '位入賞', detail: d.entrants + '人中 · ' + distanceName(d.meters) + ' ' + clock(d.seconds) };
+      return { tag: '入賞', title: '「' + d.name + '」で ' + d.rank + '位入賞', detail: d.entrants + '人中　' + distanceName(d.meters) + ' ' + clock(d.seconds) };
     default:
-      return { icon: '•', title: 'アクティビティ', detail: '' };
+      return { tag: '', title: 'アクティビティ', detail: '' };
   }
 }
 
