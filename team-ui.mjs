@@ -48,7 +48,17 @@ export function createTeamUI({ getRecords = () => [], me = () => ({ name: 'あ�
     return '<article class="tm-myteam"><div class="tm-myteam-top"><div class="tm-crest" aria-hidden="true">' + E(Array.from(team.name)[0] || 'T') + '</div><div><small>マイチーム</small><h2>' + E(team.name) + '</h2><p>' + E(team.sport) + '　' + E(ageName(team.age)) + (team.orgLabel ? '　' + E(team.orgLabel) : '') + '</p></div><span class="tm-role">' + (coach() ? '監督' : '選手') + '</span></div>' +
       '<div class="tm-code"><span>招待コード <b>' + E(team.code) + '</b></span><button data-team="invite">招待する</button></div></article>';
   }
-  function tile(id, title, sub, icon) { return '<button class="tm-tile" data-team="view" data-id="' + id + '"><span class="tm-tile-icon" aria-hidden="true">' + icon + '</span><b>' + title + '</b><small>' + sub + '</small></button>'; }
+  const tileIcons = {
+    members: '<circle cx="9" cy="8" r="3"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M16 5a3 3 0 0 1 0 6m3 10v-2a6 6 0 0 0-3-5"/>',
+    internal: '<path d="M4 20V10h4v10m4 0V4h4v16m4 0v-7h3v7M2 21h22"/>',
+    league: '<path d="M7 4h10v6a5 5 0 0 1-10 0V4ZM7 6H3v3a4 4 0 0 0 5 4m9-7h4v3a4 4 0 0 1-5 4M12 15v5m-5 1h10"/>',
+    tasks: '<rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="m8 11 1.5 1.5L12 10m2 2h2m-8 5h8"/>',
+    battle: '<circle cx="15" cy="4" r="2"/><path d="m6 10 5-3 4 4 4 1m-7-5-2 7 5 2-1 5m-4-7-4 4H2"/>',
+    versus: '<path d="m3 3 5 1 10 10-4 4L4 8 3 3Zm18 0-5 1-4 4m-4 4-2 2 4 4 2-2m-1 3 3-3m3 3 3 3 2-2-3-3M4 17l-2 3 2 2 3-3"/>'
+  };
+  function tile(id, title, sub) {
+    return '<button class="tm-tile tm-tile-' + id + '" data-team="view" data-id="' + id + '"><span class="tm-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + tileIcons[id] + '</svg></span><b>' + E(title) + '</b><small>' + E(sub) + '</small><span class="tm-tile-arrow" aria-hidden="true">›</span></button>';
+  }
   function homeView() {
     const l = list(), ath = athletes(l), inRank = internalRanking(l, 'distance').rows.find(r => r.you), lg = leagueTable(leagueData(), mine(), { group: 'sport', cat: 'distance' }).find(r => r.mine);
     const open = (team.tasks || []).filter(t => !(t.done || []).includes('you')).length, slot = slotTimes(team)[0], cupsN = teamCups().length;
@@ -56,7 +66,7 @@ export function createTeamUI({ getRecords = () => [], me = () => ({ name: 'あ�
       ? tile('members', 'メンバー', ath.length + '人の選手', '👥') + tile('internal', '選手ランキング', '距離・回数・種目別', '📊') + tile('league', 'チーム順位', lg ? '競技内 ' + lg.rank + '位' : '—', '🏅') +
         tile('tasks', '練習課題の作成', (team.tasks || []).length + '件', '📝') + tile('battle', 'チーム内対戦', '時間帯の設定・モニター', '🏃') + tile('versus', 'チーム対抗戦', '大会エントリー・相手探し', '⚔️')
       : tile('members', 'メンバー', ath.length + '人の選手', '👥') + tile('internal', 'チーム内順位', inRank ? '走行距離 ' + inRank.rank + '位' : '記録なし', '📊') + tile('league', 'チーム順位', lg ? '競技内 ' + lg.rank + '位' : '—', '🏅') +
-        tile('tasks', 'チーム課題', open ? '未完了 ' + open + '件' : 'すべて完了', '📝') + tile('battle', 'チーム内対戦', slot ? '次は ' + slot.label : 'いつでも', '🏃') + tile('versus', 'チーム対抗戦', cupsN + '大会 受付中', '⚔️');
+        tile('tasks', 'チーム課題', open ? '未完了 ' + open + '件' : 'すべて完了', '📝') + tile('battle', 'チーム内対戦', slot ? (slot.open ? '受付中 ' : '次は ') + slot.label : 'いつでも', '🏃') + tile('versus', 'チーム対抗戦', cupsN + '大会 受付中', '⚔️');
     return teamCard() + '<div class="tm-tiles">' + tiles + '</div><button class="cm-row-link" data-team="leave"><span>チームを抜ける</span><span>›</span></button>';
   }
   const back = title => '<div class="tm-subhead"><button class="race-back" data-team="view" data-id="home">‹ マイチーム</button><h2>' + title + '</h2></div>';
@@ -145,7 +155,7 @@ export function createTeamUI({ getRecords = () => [], me = () => ({ name: 'あ�
     else if (a === 'cup-cancel') { delete team.cupEntries[id]; save(); }
     else if (a === 'contact') { contact = contact === id ? null : id; contactText = ''; }
     else if (a === 'contact-send') { if (!contactText.trim()) { notify('メッセージを入力してください。'); return; } notify('デモ：対抗戦の申し込みを送る画面です（実際には送信されません）。'); contact = null; }
-    else if (a === 'invite') { const text = 'VILTAのチーム「' + team.name + '」に参加しよう。招待コード ' + team.code; if (navigator.share) navigator.share({ text }).catch(() => {}); else { try { navigator.clipboard.writeText(text); notify('招待コードをコピーしました。'); } catch { notify(text); } } return; }
+    else if (a === 'invite') { const text = 'VILTAのチーム「' + team.name + '」に参加しよう。招待コード ' + team.code; if (navigator.share) navigator.share({ text }).catch(() => {}); else { try { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => notify('招待コードをコピーしました。'), () => notify(text)); else notify(text); } catch { notify(text); } } return; }
     else if (a === 'leave') { if (!confirm('このチームを抜けますか？')) return; team = null; save(); step = 'ask'; declined = false; view = 'home'; }
     redraw();
   }

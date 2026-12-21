@@ -1,3 +1,4 @@
+import {prepareMotion,getRunnerFrame} from './runner-motion.mjs';
 /* VILTA original chase-camera race renderer. Distance is always provided by the
    session; this module never reads GPS or invents an official race result. */
 const clampScene=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -44,9 +45,9 @@ export function routePoint(p,course='hakone',target=400){
 let skyImages={};
 export function loadRaceArt(){if(typeof Image==='undefined')return;
  for(const stage of ['coast','forest','city','stadium','hakone']){const im=new Image();im.src='assets/horizon-'+stage+'.webp';skyImages[stage]=im;}
- for(const a of ['runners','props','surfaces','terrain']){const im=new Image();im.src='assets/'+a+'.webp';skyImages[a]=im;}
+ for(const a of ['runners','props','surfaces','terrain']){const im=new Image();if(a==='runners')im.addEventListener('load',()=>prepareMotion(im),{once:true});im.src='assets/'+a+'.webp';skyImages[a]=im;}
 }
-export function setRaceArt(art){skyImages=art}
+export function setRaceArt(art){skyImages=art;if(art.runners?.naturalWidth)prepareMotion(art.runners)}
 const ready=im=>im&&(im.complete===undefined||im.complete)&&(im.naturalWidth||im.width);
 const atlasBoxes={"runners":[[0.067708,0.009766,0.115234,0.458984],[0.319661,0.007812,0.113932,0.470703],[0.572266,0.009766,0.11263,0.425781],[0.826172,0.009766,0.113932,0.470703],[0.067708,0.509766,0.115234,0.459961],[0.319661,0.509766,0.113281,0.469727],[0.572266,0.510742,0.11263,0.425781],[0.826172,0.510742,0.113932,0.469727]],"props":[[0.015625,0.004883,0.314453,0.480469],[0.380859,0.0,0.222005,0.491211],[0.648438,0.009766,0.351562,0.477539],[0.013672,0.498047,0.261068,0.478516],[0.298177,0.563477,0.360026,0.380859],[0.673177,0.591797,0.32487,0.357422]]};
 export function setAtlasBoxes(boxes){Object.assign(atlasBoxes,boxes)}
@@ -67,7 +68,7 @@ function surface(ctx,stage,pts,worldStart,worldEnd,asset='surfaces',material=nul
  const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,cell=iw/3,index=material??(stage==='forest'?1:stage==='stadium'?2:0);
  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
  if(bottom-top<.25||right-left<1)return;
- ctx.save();ctx.beginPath();ctx.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)ctx.lineTo(...pts[i]);ctx.closePath();ctx.clip();
+ ctx.save();ctx.beginPath();ctx.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)ctx.lineTo(...pts[i]);ctx.closePath();ctx.clip();ctx.globalAlpha=asset==='surfaces'?.88:.86;
  const len=Math.max(.001,worldEnd-worldStart),period=asset==='terrain'?13:7,phase=((worldStart%period)+period)%period;let at=phase,remain=len,ap=0;
  while(remain>0.00001){const take=Math.min(remain,period-at),y=bottom-(ap+take)/len*(bottom-top),hh=take/len*(bottom-top);
   // texture swatch runs from near to far; map onto screen-space perspective strip
@@ -100,7 +101,7 @@ function makeProject(w,h,cam,stage){
  if(stage==='stadium'){
   const at=trackPosition(cam),c=Math.cos(at.heading),s=Math.sin(at.heading);
   const project=(z,x=0,y=0)=>{const q=trackPosition(cam+z),px=q.x-Math.sin(q.heading)*x-at.x,py=q.y+Math.cos(q.heading)*x-at.y,forward=Math.max(1.1,px*c+py*s),side=-px*s+py*c;return [w*.5+f*side/forward,hy+f*(height-y)/forward]};
-  return {hy,f,height,point:project,center:z=>project(z)[0],scale:z=>f/Math.max(1.1,z),far:82};
+  return {hy,f,height,point:project,center:z=>project(z)[0],scale:z=>f/Math.max(1.1,(trackPosition(cam+z).x-at.x)*c+(trackPosition(cam+z).y-at.y)*s),far:82};
  }
  const strength=stage==='hakone'?1.35:stage==='coast'?.48:stage==='city'?.65:1;
  const center=z=>w*.5+f*strength*(curvature(cam+z)-curvature(cam)-slope(cam)*z)/Math.max(z,1.1);
@@ -173,37 +174,71 @@ function limb(ctx,a,b,c,width,skin,shade,shoe){
 // Each runner's stride follows the distance it actually covers, so legs never slide:
 // a runner that is not advancing stands still, a faster runner turns its legs over faster.
 const gaitState=new Map();
-const STRIDE_PER_FRAME=.62; // metres of travel per animation frame (one full cycle ≈ 2.5 m)
-export function gait(id,meters,now=(globalThis.performance?.now?.()??Date.now())){
+const STRIDE_PER_FRAME=.62;
+export function gait(id,meters,now=(globalThis.performance?.now?.()??Date.now()),stopped=false){
  let g=gaitState.get(id);
- if(!g||meters<g.m-5){g={m:meters,lastMove:-1e9,phase:Math.random()*4,t:now};gaitState.set(id,g)}
- const dm=meters-g.m,dt=Math.max(0,Math.min(.25,(now-g.t)/1000));g.t=now;
- if(Math.abs(dm)>.015){g.lastMove=now;g.m=meters;
-  // Legs follow the distance covered; in fast-forward demos the cadence is capped so strides stay readable.
-  g.phase+=Math.min(dm/(STRIDE_PER_FRAME*.68),MAX_FRAMES_PER_SEC/.68*dt+.0001)}
- return {phase:g.phase,moving:now-g.lastMove<420};
+ if(!g||meters<g.m-5){const seed=[...String(id)].reduce((a,c)=>a+c.charCodeAt(0),0);g={m:meters,lastMove:-Infinity,phase:hash(seed)*4,t:now,v:0};gaitState.set(id,g)}
+ const dm=Math.max(0,meters-g.m),dt=clampScene((now-g.t)/1000,0,.15);g.t=now;g.m=meters;
+ if(stopped){g.v=0;return {phase:g.phase,moving:false}}
+ if(dm>.002)g.lastMove=now;
+ if(dt>0){
+  const instant=Math.min(10*STRIDE_PER_FRAME,dm/dt),k=1-Math.exp(-dt/.09);
+  g.v=lerp(g.v,instant,k);
+  if(now-g.lastMove>180)g.v*=Math.exp(-dt/.07);
+  g.phase+=Math.min(10,g.v/STRIDE_PER_FRAME)*dt;
+ }
+ return {phase:g.phase,moving:g.v>.08&&now-g.lastMove<300};
 }
-const MAX_FRAMES_PER_SEC=10;
 export function resetGait(){gaitState.clear()}
-// Name tag over a rival: a white race bib with the number, then the runner's name.
+// Tags are laid out after runners, with nearer athletes first. No overlapping
+// labels or unclipped text; the full field remains in the leaderboard.
+let tags=[];
 function nameTag(ctx,sx,labelY,name,bib,color,H){
- const fs=Math.max(10,Math.min(13,H*.12)),nameW=[...name].length*fs*.95+12,bibW=bib?String(bib).length*fs*.68+12:0,ww=nameW+bibW,cw=ctx.canvas?.width||1e5,tx=Math.max(ww/2+2,Math.min(cw-ww/2-2,sx)),x0=tx-ww/2,h=fs+9;
- ctx.fillStyle='#152331e8';ctx.fillRect(x0,labelY-h/2,ww,h);
- if(bib){ctx.fillStyle='#f6f1e6';ctx.fillRect(x0+2,labelY-h/2+2,bibW-3,h-4);ctx.fillStyle=color;ctx.fillRect(x0+2,labelY-h/2+2,bibW-3,2.5);textScene(ctx,String(bib),x0+2+(bibW-3)/2,labelY+.5,fs*.92,'#152331')}
- else{ctx.fillStyle=color;ctx.fillRect(x0,labelY-h/2,3,h)}
- textScene(ctx,name,x0+bibW+nameW/2,labelY,fs,color);
- polygon(ctx,[[sx-4,labelY+h/2],[sx+4,labelY+h/2],[sx,labelY+h/2+6]],color);
+ const fs=Math.round(Math.max(10,Math.min(13,H*.12))),cw=ctx.canvas?.width||1e5;
+ ctx.font='700 '+fs+'px Arial, sans-serif';
+ let display=String(name),maxText=Math.min(cw*.34,128);
+ while(display.length>1&&ctx.measureText(display).width>maxText)display=display.slice(0,-2)+'…';
+ const nameW=ctx.measureText(display).width+14,bibW=bib?Math.max(24,String(bib).length*fs*.64+9):0,ww=nameW+bibW;
+ const tx=clampScene(sx,ww/2+3,cw-ww/2-3),h=fs+9;
+ if(sx<0||sx>cw||labelY<15)return;
+ tags.push({sx,tx,y:labelY,ww,h,fs,display,bib,bibW,nameW,color,H});
+}
+function renderTags(ctx){
+ const used=[];
+ for(const t of tags.sort((a,b)=>b.H-a.H)){
+  const {sx,tx,ww,h,fs,display,bib,bibW,nameW,color}=t;
+  let y=t.y,ok=false;
+  for(let step=0;step<3;step++,y-=h+4){if(y<h||used.some(r=>Math.abs(tx-r.x)<(ww+r.w)/2+3&&Math.abs(y-r.y)<(h+r.h)/2+3))continue;ok=true;break}
+  if(!ok)continue;used.push({x:tx,y,w:ww,h});
+  const x=tx-ww/2;
+  ctx.fillStyle='#0d202eea';ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();
+  if(ctx.roundRect)ctx.roundRect(x,y-h/2,ww,h,5);else ctx.rect(x,y-h/2,ww,h);ctx.fill();ctx.stroke();
+  if(bib){ctx.fillStyle='#f5f0e5';ctx.fillRect(x+3,y-h/2+3,bibW-5,h-6);textScene(ctx,String(bib),x+bibW/2,y,fs*.88,'#152331')}
+  textScene(ctx,display,x+bibW+nameW/2,y,fs,'#fff','center','700');
+  line(ctx,[tx,y+h/2],[sx,t.y+h/2+5],color,1);
+ }
 }
 function runner(ctx,p,z,x,phase,name,rival,stopped,color='#ffd47c',hue=0,bib=''){
  if(z<1.8||z>173)return;
  const [sx,ground]=p.point(z,x),u=p.scale(z),H=u*1.76;if(H<4)return;
- const frame=stopped?1:Math.floor((((phase*.68)%4)+4)%4);
- const lift=stopped?0:Math.abs(Math.sin(phase*Math.PI*.68/2))*H*.028;
- ctx.save();if(rival&&(name.startsWith('PB')||name==='自己ベスト'||name==='ペースメーカー'))ctx.globalAlpha=.7;const painted=atlasSprite(ctx,'runners',frame,rival?1:0,4,2,sx,ground-lift,H,1);ctx.restore();
- if(painted){
-  if(rival&&name&&H>13){nameTag(ctx,sx,ground-H-13,name,bib,color,H)}
+ const pos=stopped?1:phase;
+ const lift=stopped?0:(1-Math.cos(pos*Math.PI))*H*.008;
+ const sway=stopped?0:Math.sin(pos*Math.PI/2)*H*.007;
+ const im=skyImages.runners,ghost=rival&&(name.startsWith('PB')||name==='自己ベスト'||name==='ペースメーカー');
+ // Fixed cell scale keeps the head/torso the same size between poses. The
+ // in-between atlas interpolates limbs instead of abruptly switching crops.
+ if(ready(im)){
+  const ww=H*(im.naturalWidth||im.width)/(im.naturalHeight||im.height)/2/.96,hh=H/.96;
+  oval(ctx,sx,ground+H*.009,H*.14,H*.027,'#122a3255');
+  ctx.save();ctx.globalAlpha=ghost?.72:1;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  const pose=getRunnerFrame(rival?1:0,pos,rival&&!ghost?color:null),dx=sx-ww/2+sway,dy=ground-hh*.97-lift;
+  if(pose)ctx.drawImage(pose,dx,dy,ww,hh);
+  else{const iw=(im.naturalWidth||im.width)/4,ih=(im.naturalHeight||im.height)/2,frame=Math.floor(((pos%4)+4)%4);ctx.drawImage(im,frame*iw,(rival?1:0)*ih,iw,ih,dx,dy,ww,hh)}
+  ctx.restore();if(rival&&name&&H>14)nameTag(ctx,sx,ground-H-10,name,bib,color,H);
   return;
  }
+ // Fallback is articulated when the original sprite is still loading.
+ phase*=Math.PI/2;
  let f=stopped?0:Math.sin(phase),k=stopped?0:Math.cos(phase),bob=stopped?0:Math.abs(k)*H*.022,hip=ground-H*.43-bob,shoulder=ground-H*.77-bob,head=ground-H*.91-bob,b=H*.125;
  const shirt=rival?color:'#d94d3d',dark=rival?'#a36e2e':'#942e28',edge=rival?'#f2d29a':'#ee8062',short=rival?'#173746':'#172c3d',skin='#b98f70',skinLight='#d4af8c';
  oval(ctx,sx,ground+u*.03,H*.23,H*.051,'#172a3255');
@@ -222,13 +257,18 @@ function runner(ctx,p,z,x,phase,name,rival,stopped,color='#ffd47c',hue=0,bib='')
  oval(ctx,sx,head,H*.080,H*.090,'#1d292d');oval(ctx,sx+H*.014,head+H*.004,H*.066,H*.081,'#343b37');
  if(rival&&name&&H>12)nameTag(ctx,sx,head-H*.2,name,bib,color,H)
 }
-export function drawRaceFrame(canvas,{meters=0,target=1000,opponent=0,rivals=null,course='stadium',time=0,paused=false,rivalName='CPU',finishing=false}={}){
+export function drawRaceFrame(canvas,{meters=0,target=1000,opponent=0,rivals=null,course='stadium',time=0,paused=false,rivalName='CPU',finishing=false,quality=1,playerPaused=false}={}){
  const ctx=canvas?.getContext?.('2d');if(!ctx||typeof ctx.createLinearGradient!=='function')return;
- const box=canvas.getBoundingClientRect?.(),dpr=Math.min(1.6,globalThis.devicePixelRatio||1);
+ const box=canvas.getBoundingClientRect?.(),dpr=Math.min(1.6,globalThis.devicePixelRatio||1)*clampScene(quality,.72,1);
  let w=canvas.width,h=canvas.height;if(box?.width>0&&box?.height>0){w=Math.round(box.width*dpr);h=Math.round(box.height*dpr);if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h}
  if(!w||!h)return;
+ tags=[];
  const stage=stageFor(course,meters/Math.max(1,target)),cam=meters-7.2,p=makeProject(w,h,cam,stage);
- sky(ctx,w,h,p.hy,stage,cam);const roadHalf=road(ctx,w,h,p,cam,stage);
+ sky(ctx,w,h,p.hy,stage,cam);
+ // Fill the ground at the horizon before the perspective strips to avoid a
+ // bright seam between the sky photograph and the road.
+ const ground=ctx.createLinearGradient(0,p.hy+7,0,p.hy+55);ground.addColorStop(0,SCENES[stage].fog);ground.addColorStop(1,SCENES[stage].left[0]);ctx.fillStyle=ground;ctx.fillRect(0,p.hy+12,w,h-p.hy-12);
+ const roadHalf=road(ctx,w,h,p,cam,stage);
  // Props are anchored to absolute virtual meters and approach the camera.
  const objects=[];
  let base=Math.floor(cam/8)*8;
@@ -239,14 +279,20 @@ export function drawRaceFrame(canvas,{meters=0,target=1000,opponent=0,rivals=nul
   else if(stage==='city'){if(seed%2===0)add('building',-roadHalf-6-hash(seed)*4);if(seed%4===0)add('building',-roadHalf-13-hash(seed+2)*4);if(seed%3===0)add('lamp',-roadHalf-1.2);add('rail',roadHalf+1.4);if(seed%4===0)add('lamp',roadHalf+1.2)}
   else {if(seed%2===0){add('stand',-roadHalf-6.5);add('stand',roadHalf+6.5)}if(seed%3===0)add('lamp',roadHalf+2)}
  }
+ // Mark the real virtual start coordinate, not an artificial lap reset.
+ const startZ=-cam;
+ if(meters<6&&startZ>1.4&&startZ<p.far-2){
+  for(let i=0;i<12;i++){const a=-roadHalf+i*roadHalf/6,b=a+roadHalf/6;polygon(ctx,[p.point(startZ,a),p.point(startZ,b),p.point(startZ+.32,b),p.point(startZ+.32,a)],i%2?'#142a35':'#f6eed9')}
+ }
  const goalZ=target-cam;if(goalZ>1.4&&goalZ<Math.min(178,p.far-2))objects.push({z:goalZ,type:'gate'});
  // Render only the actual relative distance: a far-ahead rival disappears in
  // the distance, and a rival behind the camera appears on the mini-map/HUD.
  const field=rivals||[{meters:opponent,name:rivalName,lane:1.4,color:'#ffd47c',hue:0}];
- for(const r of field){const z=r.meters-cam;if(!r.finished&&z>3.2&&z<Math.min(172,p.far-4))objects.push({z,type:'rival',x:r.lane||1.4,r})}
+ for(const r of field){const z=r.meters-cam;if(!r.finished&&z>3.2&&z<Math.min(172,p.far-4))objects.push({z,type:'rival',x:r.lane??1.4,r})}
  objects.push({z:7.2,type:'you',x:0});
  objects.sort((a,b)=>b.z-a.z);
- for(const o of objects){switch(o.type){case'tree':tree(ctx,p,o.z,o.x,o.seed,'broad');break;case'pine':tree(ctx,p,o.z,o.x,o.seed,'pine');break;case'rock':rock(ctx,p,o.z,o.x,o.seed);break;case'building':building(ctx,p,o.z,o.x,o.seed);break;case'rail':signalPost(ctx,p,o.z,o.x,'rail');break;case'lamp':signalPost(ctx,p,o.z,o.x,'lamp');break;case'stand':stadiumStand(ctx,p,o.z,o.x,o.seed);break;case'gate':gate(ctx,p,o.z,target-meters,roadHalf,stage);break;case'rival':{const g=gait(o.r.id||o.r.name,o.r.meters);runner(ctx,p,o.z,o.x,g.phase,o.r.ghost?(o.r.id==='pacer'?'ペースメーカー':'自己ベスト'):o.r.name,true,!g.moving||o.r.finished,o.r.color,o.r.hue,o.r.ghost?'':o.r.bib);break}case'you':{const g=gait('you',meters);runner(ctx,p,o.z,o.x,g.phase,'YOU',false,!g.moving);break}}}
+ for(const o of objects){switch(o.type){case'tree':tree(ctx,p,o.z,o.x,o.seed,'broad');break;case'pine':tree(ctx,p,o.z,o.x,o.seed,'pine');break;case'rock':rock(ctx,p,o.z,o.x,o.seed);break;case'building':building(ctx,p,o.z,o.x,o.seed);break;case'rail':signalPost(ctx,p,o.z,o.x,'rail');break;case'lamp':signalPost(ctx,p,o.z,o.x,'lamp');break;case'stand':stadiumStand(ctx,p,o.z,o.x,o.seed);break;case'gate':gate(ctx,p,o.z,target-meters,roadHalf,stage);break;case'rival':{const g=gait(o.r.id||o.r.name,o.r.meters,undefined,paused||o.r.finished);runner(ctx,p,o.z,o.x,g.phase,o.r.ghost?(o.r.id==='pacer'?'ペースメーカー':'自己ベスト'):o.r.name,true,!g.moving||o.r.finished,o.r.color,o.r.hue,o.r.ghost?'':o.r.bib);break}case'you':{const g=gait('you',meters,undefined,paused||playerPaused);runner(ctx,p,o.z,o.x,g.phase,'YOU',false,!g.moving);break}}}
+ renderTags(ctx);
  // Slight vignette is part of the scene, preserving the original game UI.
  const vignette=ctx.createLinearGradient(0,h*.64,0,h);vignette.addColorStop(0,'#14243200');vignette.addColorStop(1,'#14243255');ctx.fillStyle=vignette;ctx.fillRect(0,h*.64,w,h*.36);
  if(finishing){ctx.fillStyle='#f6e9ce22';ctx.fillRect(0,0,w,h)}
