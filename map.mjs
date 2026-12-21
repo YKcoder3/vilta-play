@@ -40,7 +40,7 @@ export function routeSegments(points){
  return segs;
 }
 export function routeBounds(points){
- const ps=(points||[]).filter(p=>Number.isFinite(p?.lat));
+ const ps=(points||[]).filter(p=>Number.isFinite(p?.lat)&&Number.isFinite(p?.lon));
  if(!ps.length)return null;
  return [[Math.min(...ps.map(p=>p.lon)),Math.min(...ps.map(p=>p.lat))],[Math.max(...ps.map(p=>p.lon)),Math.max(...ps.map(p=>p.lat))]];
 }
@@ -101,14 +101,21 @@ function dot(cls,label){const d=document.createElement('div');d.className='map-d
 // Static map of a finished run: pace-coloured route, start/finish, km markers, fitted to the route.
 export async function showRouteMap(el,points,{note=''}={}){
  if(!el)return null;
- const ps=(points||[]).filter(p=>Number.isFinite(p?.lat));
+ const ps=(points||[]).filter(p=>Number.isFinite(p?.lat)&&Number.isFinite(p?.lon));
  if(ps.length<2){el.innerHTML='<div class="route-fallback"><p>位置情報の記録がありません。</p></div>';return null}
  let gl;try{gl=await loadMapLibre()}catch{fallback(el,ps,'地図を読み込めないため、ルートの形だけを表示しています。');return null}
  if(!el.isConnected)return null;
  el.innerHTML='';
- const map=new gl.Map({container:el,style:MAP_STYLE,bounds:routeBounds(ps),fitBoundsOptions:{padding:36},attributionControl:{compact:true},cooperativeGestures:true,dragRotate:false});
- map.addControl(new gl.NavigationControl({showCompass:false}),'top-right');
- map.addControl(new gl.FullscreenControl(),'top-right');
+ let map;
+ try{
+  map=new gl.Map({container:el,style:MAP_STYLE,bounds:routeBounds(ps),fitBoundsOptions:{padding:36},attributionControl:{compact:true},cooperativeGestures:true,dragRotate:false});
+  map.addControl(new gl.NavigationControl({showCompass:false}),'top-right');
+  map.addControl(new gl.FullscreenControl(),'top-right');
+ }catch{
+  try{map?.remove()}catch{}
+  el.classList.remove('maplibregl-map');
+  fallback(el,ps,'地図を利用できないため、走ったルートの形を表示しています。');return null
+ }
  map.on('error',()=>{if(!el.querySelector('.map-warn')){const w=document.createElement('p');w.className='map-warn';w.textContent='地図の一部を読み込めませんでした。';el.appendChild(w)}});
  map.on('load',()=>{
   map.resize();map.fitBounds(routeBounds(ps),{padding:44,duration:0,maxZoom:16.5});
@@ -151,7 +158,7 @@ export function createLiveMap(el){
    map.addLayer({id:'route-line',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#e06d4e','line-width':6}});
    ready=true;api.update(lastPoints,lastPos,lastPacer);
   });
- }).catch(()=>{if(!dead)el.innerHTML='<div class="route-fallback"><p>地図を読み込めません。位置情報のルートは記録されています。</p></div>'});
+ }).catch(()=>{if(!dead){try{map?.remove()}catch{}map=null;ready=false;el.classList.remove('maplibregl-map');fallback(el,lastPoints,'地図を読み込めません。位置情報のルートは記録されています。')}});
  return api;
 }
 
