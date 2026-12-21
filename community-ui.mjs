@@ -7,9 +7,21 @@ import {
 export const COMMUNITY_TABS = [
   ['feed', 'フィード'],
   ['rank', 'ランキング'],
-  ['cups', '大会'],
   ['teams', 'チーム'],
 ];
+
+// Each kind of post and each person get their own color so the feed is easy to scan.
+const POST_COLORS = {
+  note: '#7fb3d5', run: '#7fd1b9', pb: '#ffcf5c', cpu_win: '#ff8a65', shuttle: '#9fa8ff',
+  yoyo: '#c39bff', division_up: '#6ee0a8', cup_created: '#78979a', cup_place: '#ffb74d',
+};
+const AVATAR_COLORS = ['#e06d4e', '#3a9d8f', '#5b7fd6', '#c9883a', '#9a5bc9', '#d0587d', '#4f9d4f', '#2f8fb5'];
+const avatarColor = name => {
+  let h = 0;
+  for (const ch of String(name || '?')) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+};
+const HIDDEN_POSTS = new Set(['cup_created', 'cup_place']);
 
 const SHARE_LABELS = {
   both: 'フレンドとチーム',
@@ -107,7 +119,7 @@ export function createCommunityUI({
   }
 
   const me = () => data?.me || null;
-  const monogram = name => '<span class="cm-avatar" aria-hidden="true">' + E(Array.from(name || '?')[0]) + '</span>';
+  const monogram = name => '<span class="cm-avatar" aria-hidden="true" style="background:' + avatarColor(name) + '">' + E(Array.from(name || '?')[0]) + '</span>';
   const divisionChip = id => {
     const d = divisionInfo(id);
     return d ? '<span class="cm-division" style="--div:' + d.color + '">' + d.name + '</span>' : '';
@@ -118,7 +130,7 @@ export function createCommunityUI({
     const cup = p.type === 'cup_created' ? (data?.cups || []).find(c => c.id === p.data.cupId) : null;
     const draft = comments.get(p.id) || '';
     return (
-      '<article class="cm-post" data-type="' + E(p.type) + '">' +
+      '<article class="cm-post' + (p.mine ? ' is-mine' : '') + '" data-type="' + E(p.type) + '" style="--accent:' + (POST_COLORS[p.type] || '#78979a') + '">' +
       '<div class="cm-post-head">' + monogram(p.author.name) +
       '<button class="cm-name" data-social="c-profile" data-id="' + E(p.author.id) + '">' + E(p.author.name) + '</button>' +
       '<small>' + timeAgo(p.at) + '</small>' +
@@ -149,8 +161,8 @@ export function createCommunityUI({
       '<div class="cm-composer"><textarea data-social-input="note" maxlength="140" rows="2" placeholder="ランの記録を投稿">' + E(drafts.note) + '</textarea>' +
       '<div><small>公開範囲：' + SHARE_LABELS[share] + '　<button class="cm-link" data-social="c-profile" data-id="' + E(me().id) + '">変更</button></small><button class="friend-secondary" data-social="c-post">投稿</button></div></div>' +
       (share === 'none' ? '<p class="friend-note">共有しない設定のため、あなたの投稿・達成はフレンドに表示されません。</p>' : '') +
-      (data.feed.length
-        ? data.feed.map(p => postCard(p)).join('')
+      (data.feed.some(p => !HIDDEN_POSTS.has(p.type))
+        ? data.feed.filter(p => !HIDDEN_POSTS.has(p.type)).map(p => postCard(p)).join('')
         : '<p class="friend-note">まだ投稿はありません。</p>')
     );
   }
@@ -265,7 +277,7 @@ export function createCommunityUI({
     return (
       '<button class="race-back cm-back" data-social="c-back">‹ 戻る</button>' +
       '<div class="cm-profile">' + monogram(person.name) + '<div><h2>' + E(person.name) + '</h2>' + divisionChip(s?.division) +
-      (s?.division ? '<small>暫定Division（5km換算の自己ベスト）</small>' : '') + '</div></div>' +
+      (s?.division ? '<small>ランク（5km換算の自己ベストで判定）</small>' : '') + '</div></div>' +
       (s
         ? '<div class="cm-stats"><div><b>' + (s.weekMeters / 1000).toFixed(1) + '</b><small>直近7日 km</small></div><div><b>' + (s.totalMeters / 1000).toFixed(1) + '</b><small>累計 km</small></div><div><b>' + s.totalRuns + '</b><small>ラン回数</small></div></div>' +
           '<h2 class="social-h2">自己ベスト</h2>' +

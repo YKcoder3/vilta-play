@@ -170,11 +170,27 @@ function limb(ctx,a,b,c,width,skin,shade,shoe){
  line(ctx,a,b,skin,width);line(ctx,b,c,shade,width*.82);
  if(shoe){ctx.strokeStyle='#e8e3d5';ctx.lineWidth=width*.86;ctx.beginPath();ctx.moveTo(c[0]-width*.22,c[1]);ctx.lineTo(c[0]+width*.52,c[1]+width*.16);ctx.stroke();line(ctx,[c[0]-width*.25,c[1]+width*.34],[c[0]+width*.55,c[1]+width*.38],'#263e49',Math.max(1,width*.18))}
 }
+// Each runner's stride follows the distance it actually covers, so legs never slide:
+// a runner that is not advancing stands still, a faster runner turns its legs over faster.
+const gaitState=new Map();
+const STRIDE_PER_FRAME=.62; // metres of travel per animation frame (one full cycle ≈ 2.5 m)
+export function gait(id,meters,now=(globalThis.performance?.now?.()??Date.now())){
+ let g=gaitState.get(id);
+ if(!g||meters<g.m-5){g={m:meters,lastMove:-1e9,phase:Math.random()*4,t:now};gaitState.set(id,g)}
+ const dm=meters-g.m,dt=Math.max(0,Math.min(.25,(now-g.t)/1000));g.t=now;
+ if(Math.abs(dm)>.015){g.lastMove=now;g.m=meters;
+  // Legs follow the distance covered; in fast-forward demos the cadence is capped so strides stay readable.
+  g.phase+=Math.min(dm/(STRIDE_PER_FRAME*.68),MAX_FRAMES_PER_SEC/.68*dt+.0001)}
+ return {phase:g.phase,moving:now-g.lastMove<420};
+}
+const MAX_FRAMES_PER_SEC=10;
+export function resetGait(){gaitState.clear()}
 function runner(ctx,p,z,x,phase,name,rival,stopped,color='#ffd47c',hue=0){
  if(z<1.8||z>173)return;
  const [sx,ground]=p.point(z,x),u=p.scale(z),H=u*1.76;if(H<4)return;
  const frame=stopped?1:Math.floor((((phase*.68)%4)+4)%4);
- ctx.save();if(rival&&name.startsWith('PB'))ctx.globalAlpha=.74;const painted=atlasSprite(ctx,'runners',frame,rival?1:0,4,2,sx,ground,H,1);ctx.restore();
+ const lift=stopped?0:Math.abs(Math.sin(phase*Math.PI*.68/2))*H*.028;
+ ctx.save();if(rival&&(name.startsWith('PB')||name==='自己ベスト'||name==='ペースメーカー'))ctx.globalAlpha=.7;const painted=atlasSprite(ctx,'runners',frame,rival?1:0,4,2,sx,ground-lift,H,1);ctx.restore();
  if(painted){
   if(rival&&name&&H>13){const labelY=ground-H-13,ww=Math.max(34,name.length*8+10),tx=Math.max(ww/2,Math.min((ctx.canvas?.width||1e5)-ww/2,sx));ctx.fillStyle='#152331e3';ctx.fillRect(tx-ww/2,labelY-9,ww,18);ctx.fillStyle=color;ctx.fillRect(tx-ww/2,labelY-9,3,18);textScene(ctx,name,tx+1,labelY,Math.max(9,Math.min(12,H*.12)),color);polygon(ctx,[[sx-4,labelY+9],[sx+4,labelY+9],[sx,labelY+15]],color)}
   return;
@@ -221,7 +237,7 @@ export function drawRaceFrame(canvas,{meters=0,target=1000,opponent=0,rivals=nul
  for(const r of field){const z=r.meters-cam;if(!r.finished&&z>3.2&&z<Math.min(172,p.far-4))objects.push({z,type:'rival',x:r.lane||1.4,r})}
  objects.push({z:7.2,type:'you',x:0});
  objects.sort((a,b)=>b.z-a.z);
- for(const o of objects){switch(o.type){case'tree':tree(ctx,p,o.z,o.x,o.seed,'broad');break;case'pine':tree(ctx,p,o.z,o.x,o.seed,'pine');break;case'rock':rock(ctx,p,o.z,o.x,o.seed);break;case'building':building(ctx,p,o.z,o.x,o.seed);break;case'rail':signalPost(ctx,p,o.z,o.x,'rail');break;case'lamp':signalPost(ctx,p,o.z,o.x,'lamp');break;case'stand':stadiumStand(ctx,p,o.z,o.x,o.seed);break;case'gate':gate(ctx,p,o.z,target-meters,roadHalf,stage);break;case'rival':runner(ctx,p,o.z,o.x,o.r.meters*.05+time*11,o.r.id==='pb-demo'?'PB例':o.r.id==='pb'?'PB':o.r.name,true,paused,o.r.color,o.r.hue);break;case'you':runner(ctx,p,o.z,o.x,meters*.05+time*11,'YOU',false,paused);break}}
+ for(const o of objects){switch(o.type){case'tree':tree(ctx,p,o.z,o.x,o.seed,'broad');break;case'pine':tree(ctx,p,o.z,o.x,o.seed,'pine');break;case'rock':rock(ctx,p,o.z,o.x,o.seed);break;case'building':building(ctx,p,o.z,o.x,o.seed);break;case'rail':signalPost(ctx,p,o.z,o.x,'rail');break;case'lamp':signalPost(ctx,p,o.z,o.x,'lamp');break;case'stand':stadiumStand(ctx,p,o.z,o.x,o.seed);break;case'gate':gate(ctx,p,o.z,target-meters,roadHalf,stage);break;case'rival':{const g=gait(o.r.id||o.r.name,o.r.meters);runner(ctx,p,o.z,o.x,g.phase,o.r.id==='pb-demo'?'PB例':o.r.id==='pb'?'自己ベスト':o.r.name,true,!g.moving||o.r.finished,o.r.color,o.r.hue);break}case'you':{const g=gait('you',meters);runner(ctx,p,o.z,o.x,g.phase,'YOU',false,!g.moving);break}}}
  // Slight vignette is part of the scene, preserving the original game UI.
  const vignette=ctx.createLinearGradient(0,h*.64,0,h);vignette.addColorStop(0,'#14243200');vignette.addColorStop(1,'#14243255');ctx.fillStyle=vignette;ctx.fillRect(0,h*.64,w,h*.36);
  if(finishing){ctx.fillStyle='#f6e9ce22';ctx.fillRect(0,0,w,h)}

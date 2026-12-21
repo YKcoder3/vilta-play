@@ -30,8 +30,8 @@ export function buildRaceField(target,basePace,pb=null,{demo=false,onlyPB=false}
   const paceSeconds=Math.max(120,Math.round(basePace*(1+d)));
   return {id:'cpu-'+(i+1),name:'CPU '+(i+1),color:RACE_COLORS[i],paceSeconds,finishTime:target/1000*paceSeconds,lane:[-2.65,-1.4,1.35,2.65,-.58][i],hue:[145,205,0,65,265][i]};
  });
- if(pb&&Number.isFinite(pb.seconds)&&pb.seconds>0)field.push({id:'pb',name:'自己ベスト',color:'#f4eee3',record:pb,finishTime:pb.seconds,lane:.63,hue:190});
- else if(demo){const paceSeconds=Math.round(basePace*1.02);field.push({id:'pb-demo',name:'PB（サンプル）',color:'#f4eee3',paceSeconds,finishTime:target/1000*paceSeconds,lane:.63,hue:190});}
+ if(pb&&Number.isFinite(pb.seconds)&&pb.seconds>0)field.push({id:'pb',name:'自己ベスト',color:'#f4eee3',record:pb,finishTime:pb.seconds,lane:.63,hue:190,ghost:true});
+ else if(demo){const paceSeconds=Math.round(basePace*1.02);field.push({id:'pb-demo',name:'PB（サンプル）',color:'#f4eee3',paceSeconds,finishTime:target/1000*paceSeconds,lane:.63,hue:190,ghost:true});}
  return field;
 }
 export function raceStandings(field,meters,elapsed,target,actualFinish=null){
@@ -40,8 +40,9 @@ export function raceStandings(field,meters,elapsed,target,actualFinish=null){
  for(const r of runners)if(r.finished)r.meters=target;
  runners.push({id:'you',name:'あなた',color:'#ff7059',meters:clamp(meters,0,target),finished:actualFinish!==null,finishTime:actualFinish});
  runners.sort((a,b)=>a.finished!==b.finished?(a.finished?-1:1):a.finished?a.finishTime-b.finishTime:b.meters-a.meters);
- let rank=1;
- return runners.map((r,i)=>{if(i){const prev=runners[i-1],tie=r.finished===prev.finished&&(r.finished?Math.abs(r.finishTime-prev.finishTime)<.01:Math.abs(r.meters-prev.meters)<.01);if(!tie)rank=i+1}return {...r,rank,gap:r.meters-meters}});
+ // Ghosts (personal best, pacemaker) are shown for reference but never take a placing.
+ let rank=0,placed=0,prev=null;
+ return runners.map(r=>{if(r.ghost)return {...r,rank:null,gap:r.meters-meters};placed++;const tie=prev&&r.finished===prev.finished&&(r.finished?Math.abs(r.finishTime-prev.finishTime)<.01:Math.abs(r.meters-prev.meters)<.01);if(!tie)rank=placed;prev=r;return {...r,rank,gap:r.meters-meters}});
 }
 export function gapLabel(m){
  if(Math.abs(m)<.5)return '±0 m';
@@ -49,6 +50,6 @@ export function gapLabel(m){
 }
 export function raceResults(field,seconds){
  const all=[...field,{id:'you',name:'あなた',color:'#ff7059',finishTime:seconds}].sort((a,b)=>a.finishTime-b.finishTime);
- let rank=1;
- return all.map((r,i)=>{if(i&&Math.abs(r.finishTime-all[i-1].finishTime)>=.01)rank=i+1;return {id:r.id,name:r.name,color:r.color,finishTime:r.finishTime,rank,gapSeconds:r.finishTime-seconds}});
+ let rank=0,placed=0,prev=null;
+ return all.map(r=>{if(r.ghost)return {id:r.id,name:r.name,color:r.color,finishTime:r.finishTime,rank:null,ghost:true,gapSeconds:r.finishTime-seconds};placed++;if(!prev||Math.abs(r.finishTime-prev.finishTime)>=.01)rank=placed;prev=r;return {id:r.id,name:r.name,color:r.color,finishTime:r.finishTime,rank,gapSeconds:r.finishTime-seconds}});
 }

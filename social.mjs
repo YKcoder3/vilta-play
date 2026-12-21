@@ -72,9 +72,6 @@ export function createSocialController({runCup=()=>{},openCups=()=>{},openFriend
   run(haru,'post',{type:'cpu_win',data:{level:'上級',meters:5000,seconds:1300}});
   const team=run(haru,'team_create',{name:'VILTA RC（デモ）'})?.teams?.[0];
   if(team){run(sora,'team_join',{code:team.code});run(ren,'team_join',{code:team.code});try{service.command({token,action:'team_join',code:team.code})}catch{}}
-  const end=dateKey(new Date(Date.now()+10*864e5));
-  const cup=run(haru,'cup_create',{name:'年末5kmチャレンジ（デモ）',meters:5000,start:day,end,allowManual:false})?.cups?.[0];
-  if(cup){run(ren,'cup_join',{code:cup.code});run(haru,'cup_submit',{cupId:cup.id,seconds:1312,date:day,source:'gps'});run(ren,'cup_submit',{cupId:cup.id,seconds:1205,date:day,source:'gps'})}
   run(haru,'post',{type:'note',data:{text:'週末は河川敷で10km。誰か一緒に走ろう！'}});
  }
  function rows(list){return list.map(p=>'<div class="social-person"><div class="social-monogram" aria-hidden="true">'+E(Array.from(p.name)[0]||'?')+'</div><div class="social-person-text"><button class="cm-name" data-social="c-profile" data-id="'+E(p.id)+'">'+E(p.name)+'</button><small><i class="'+(p.online?'online':'')+'"></i>'+ (demo()?'デモフレンド':p.online?'オンライン':'オフライン')+'</small></div><button class="social-action" data-social="race" data-id="'+E(p.id)+'">招待</button><button class="social-more" data-social="remove" data-id="'+E(p.id)+'" aria-label="'+E(p.name)+'をフレンドから削除">×</button></div>').join('')}
@@ -119,7 +116,7 @@ export function createSocialController({runCup=()=>{},openCups=()=>{},openFriend
   if(section==='friends')return friendsContent();
   if(section==='history')return historyContent();
   if(section==='teams'&&tab==='rank')return '<button class="race-back" data-social="tab" data-id="teams">‹ チーム一覧</button>'+community.render('rank');
-  if(section==='feed'){const n=incoming().length+invitations().length;return friendStrip()+(n?'<button class="cm-row-link cm-alert" data-social="c-open-friends"><span>フレンド申請・招待が '+n+' 件あります</span><span>›</span></button>':'')+community.announcements()+'<div class="home-block-head"><h2>フィード</h2></div>'+community.render('feed')}
+  if(section==='feed'){const n=incoming().length+invitations().length;return friendStrip()+(n?'<button class="cm-row-link cm-alert" data-social="c-open-friends"><span>フレンド申請・招待が '+n+' 件あります</span><span>›</span></button>':'')+community.render('feed')}
   return community.render(section);
  }
  function restoreFocus(fn){const active=root.contains(document.activeElement)?document.activeElement:null,keyName=active?.dataset?.socialInput,sel=active?.selectionStart;fn();if(keyName){const n=root.querySelector('[data-social-input="'+keyName+'"]');if(n){n.focus({preventScroll:true});try{n.setSelectionRange(sel,sel)}catch{}}}}

@@ -2,13 +2,13 @@
    Pure functions so they can be tested without a browser. */
 import { dateKey, bestFor, clock } from './core.mjs';
 
-// Provisional Division by 5 km-equivalent time. Names and thresholds are placeholders until the spec is decided.
+// Provisional rank (ランク) by 5 km-equivalent time. Internal ids keep the old tier keys for stored data. Names and thresholds are placeholders until the spec is decided.
 export const DIVISIONS = [
-  { id: 'bronze', name: 'Bronze', color: '#c98a5a', limit: Infinity },
-  { id: 'silver', name: 'Silver', color: '#c7d0d4', limit: 30 * 60 },
-  { id: 'gold', name: 'Gold', color: '#e8c15a', limit: 25 * 60 },
-  { id: 'platinum', name: 'Platinum', color: '#8fd8d2', limit: 21 * 60 },
-  { id: 'diamond', name: 'Diamond', color: '#a9c8ff', limit: 18 * 60 },
+  { id: 'bronze', name: 'ルーキー', color: '#c98a5a', limit: Infinity },
+  { id: 'silver', name: 'レギュラー', color: '#c7d0d4', limit: 30 * 60 },
+  { id: 'gold', name: 'エース', color: '#e8c15a', limit: 25 * 60 },
+  { id: 'platinum', name: 'エリート', color: '#8fd8d2', limit: 21 * 60 },
+  { id: 'diamond', name: 'レジェンド', color: '#a9c8ff', limit: 18 * 60 },
 ];
 export const divisionInfo = id => DIVISIONS.find(d => d.id === id) || null;
 export const divisionRank = id => DIVISIONS.findIndex(d => d.id === id);
@@ -95,7 +95,7 @@ export function postText(post) {
       return { tag: '体力テスト', title: 'Yo-Yo IR1 ' + d.meters + ' m クリア', detail: '自己申告' };
     case 'division_up': {
       const info = divisionInfo(d.division);
-      return { tag: 'Division', title: 'Division ' + (info ? info.name : d.division) + ' にアップ', detail: '暫定Division' };
+      return { tag: 'ランク', title: 'ランク「' + (info ? info.name : d.division) + '」に昇格', detail: '' };
     }
     case 'cup_created':
       return { tag: '大会', title: '大会「' + d.name + '」を開催', detail: distanceName(d.meters) + '　' + d.start + '〜' + d.end + '　コード ' + d.code };
