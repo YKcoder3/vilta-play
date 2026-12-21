@@ -1,10 +1,11 @@
+import {demoPosition} from './map.mjs';
 import {createSocialService} from './social-engine.mjs';
 import {COURSES} from './race-scene.mjs';
 import {clock,dateKey} from './core.mjs';
 import {createCommunityUI,COMMUNITY_TABS} from './community-ui.mjs';
 /* Friend directory: device profile, mutually approved connections, room invitations.
    Demo and server profiles/history are deliberately separate. */
-export function createSocialController({runCup=()=>{},openCups=()=>{},openFriends=()=>{},standalone=false,notify=()=>{},openRoom=()=>{},onChange=()=>{},getStats=()=>null,getRecords=()=>[],onCommunity=()=>{}}={}){
+export function createSocialController({getTitles=()=>[],runCup=()=>{},openCups=()=>{},openFriends=()=>{},standalone=false,notify=()=>{},openRoom=()=>{},onChange=()=>{},getStats=()=>null,getRecords=()=>[],onCommunity=()=>{}}={}){
  const E=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??f}catch{return f}};
  const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
@@ -24,7 +25,7 @@ export function createSocialController({runCup=()=>{},openCups=()=>{},openFriend
   const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),5000);
   try{const r=await fetch('/api/social/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:ctl.signal});const x=await r.json();if(!r.ok){const er=new Error(x.error||'接続できません');er.status=r.status;throw er}return x}finally{clearTimeout(tm)}
  }
- const community=createCommunityUI({runCup,openCups,E,call:data=>api({token,...data}),notify,getStats,getRecords,redraw:()=>draw(),onUpdate:()=>onCommunity()});
+ const community=createCommunityUI({runCup,openCups,E,call:data=>api({token,...data}),notify,getStats,getRecords,getTitles,redraw:()=>draw(),onUpdate:()=>onCommunity()});
  const isCommunityTab=t=>COMMUNITY_TABS.some(([id])=>id===t);
  function acceptData(x){snapshot=x;if(x.token){token=x.token;if(!write(key('token'),token))notify('プロフィールを端末に保存できませんでした。')}error='';onChange();draw()}
  async function request(action,params={},silent=false){
@@ -62,19 +63,22 @@ export function createSocialController({runCup=()=>{},openCups=()=>{},openFriend
   const [haru,sora,ren]=samples,day=dateKey();
   const run=(x,action,params={})=>{try{return service.command({token:x.token,action,...params})}catch{return null}};
   const stats=(week,total,runs,pbs,shuttle,yoyo,division)=>({weekMeters:week,weekRuns:4,totalMeters:total,totalRuns:runs,pbs,shuttle,yoyo,division});
-  run(haru,'sync',{stats:stats(18400,412000,61,{1000:235,5000:1300,10000:2770},96,1240,'gold')});
-  run(sora,'sync',{stats:stats(9200,128000,22,{1000:280,5000:1590},74,0,'silver')});
-  run(ren,'sync',{stats:stats(25000,880000,140,{5000:1190,10000:2490,21097.5:5580},0,1600,'platinum')});
-  run(sora,'post',{type:'division_up',data:{division:'silver'}});
+  run(haru,'sync',{stats:stats(18400,412000,61,{1000:235,5000:1300,10000:2770},96,1240,'c7')});
+  run(sora,'sync',{stats:stats(9200,128000,22,{1000:280,5000:1590},74,0,'c5')});
+  run(ren,'sync',{stats:stats(25000,880000,140,{5000:1190,10000:2490,21097.5:5580},0,1600,'c7')});
+  run(sora,'post',{type:'division_up',data:{division:'c5'}});
   run(ren,'post',{type:'yoyo',data:{meters:1600}});
   run(haru,'post',{type:'shuttle',data:{count:96}});
   run(sora,'post',{type:'pb',data:{meters:5000,seconds:1590}});
   run(haru,'post',{type:'cpu_win',data:{level:'上級',meters:5000,seconds:1300}});
   const team=run(haru,'team_create',{name:'VILTA RC（デモ）'})?.teams?.[0];
   if(team){run(sora,'team_join',{code:team.code});run(ren,'team_join',{code:team.code});try{service.command({token,action:'team_join',code:team.code})}catch{}}
-  run(haru,'post',{type:'note',data:{text:'週末は河川敷で10km。誰か一緒に走ろう！'}});
+  const loop=Array.from({length:60},(_,i)=>{const p=demoPosition(i*5000/59);return [+p.lat.toFixed(5),+p.lon.toFixed(5)]});
+  const river=Array.from({length:50},(_,i)=>{const t=i<25?i/24:(49-i)/24;return [+(35.6005+t*.035+Math.sin(t*9)*.0012).toFixed(5),+(139.6520+t*.042+Math.cos(t*7)*.0015).toFixed(5)]});
+  run(ren,'post',{type:'run',data:{meters:10020,seconds:2552,source:'gps',title:'朝の河川敷ラン',caption:'向かい風きつかったけど後半上げられた',route:river}});
+  run(haru,'post',{type:'run',data:{meters:5010,seconds:1338,source:'gps',title:'CPU大会 上級クラス（1位）',caption:'皇居1周。ラスト1kmで3人抜き！',route:loop}});
  }
- function rows(list){return list.map(p=>'<div class="social-person"><div class="social-monogram" aria-hidden="true">'+E(Array.from(p.name)[0]||'?')+'</div><div class="social-person-text"><button class="cm-name" data-social="c-profile" data-id="'+E(p.id)+'">'+E(p.name)+'</button><small><i class="'+(p.online?'online':'')+'"></i>'+ (demo()?'デモフレンド':p.online?'オンライン':'オフライン')+'</small></div><button class="social-action" data-social="race" data-id="'+E(p.id)+'">招待</button><button class="social-more" data-social="remove" data-id="'+E(p.id)+'" aria-label="'+E(p.name)+'をフレンドから削除">×</button></div>').join('')}
+ function rows(list){return list.map(p=>'<div class="social-person"><div class="social-monogram" aria-hidden="true">'+E(Array.from(p.name)[0]||'?')+'</div><div class="social-person-text"><button class="cm-name" data-social="c-profile" data-id="'+E(p.id)+'">'+E(p.name)+'</button><small><i class="'+(p.online?'online':'')+'"></i>'+ (demo()?'デモフレンド':p.online?'オンライン':'オフライン')+'</small></div><button class="social-action" data-social="race" data-id="'+E(p.id)+'">対戦</button><button class="social-more" data-social="remove" data-id="'+E(p.id)+'" aria-label="'+E(p.name)+'をフレンドから削除">×</button></div>').join('')}
  function historyContent(){
   const rows=history.slice().sort((a,b)=>b.at-a.at);
   const stats=friends().map(f=>{const races=rows.filter(r=>r.kind==='gps'&&r.you.finished&&r.opponents.some(x=>x.profileId===f.id&&x.finished));let win=0,loss=0,draw=0;for(const r of races){const rival=r.opponents.find(x=>x.profileId===f.id);if(r.you.seconds<rival.seconds)win++;else if(r.you.seconds>rival.seconds)loss++;else draw++}return {...f,win,loss,draw,total:races.length}}).sort((a,b)=>b.win-a.win||a.loss-b.loss);

@@ -3,27 +3,59 @@
 import { dateKey, bestFor, clock } from './core.mjs';
 
 // Provisional rank (ランク) by 5 km-equivalent time. Internal ids keep the old tier keys for stored data. Names and thresholds are placeholders until the spec is decided.
-export const DIVISIONS = [
-  { id: 'bronze', name: 'ルーキー', color: '#c98a5a', limit: Infinity },
-  { id: 'silver', name: 'レギュラー', color: '#c7d0d4', limit: 30 * 60 },
-  { id: 'gold', name: 'エース', color: '#e8c15a', limit: 25 * 60 },
-  { id: 'platinum', name: 'エリート', color: '#8fd8d2', limit: 21 * 60 },
-  { id: 'diamond', name: 'レジェンド', color: '#a9c8ff', limit: 18 * 60 },
-];
+// Weight-class style grades (階級) 1-10, judged from the 5 km equivalent of your best timed run.
+// Like boxing weight classes, you race people in your own class; a class is re-judged every season.
+const CLASS_LIMITS = [Infinity, 45 * 60, 38 * 60, 32 * 60, 28 * 60, 25 * 60, 22 * 60, 19.5 * 60, 17 * 60, 15 * 60];
+const CLASS_LABELS = ['ビギナー', 'ウォーク＆ジョグ', 'ジョガー', 'ランナー', '市民ランナー', '中級ランナー', '上級ランナー', 'サブエリート', 'エリート', 'プロトップ'];
+const CLASS_COLORS = ['#9fb3b8', '#8fc7a8', '#7fd1b9', '#6fc3d9', '#7fa8f0', '#a597f2', '#d08ee8', '#f08fb8', '#f4a259', '#f2c14e'];
+export const DIVISIONS = CLASS_LIMITS.map((limit, i) => ({
+  id: 'c' + (i + 1), level: i + 1, name: '階級' + (i + 1), label: CLASS_LABELS[i], color: CLASS_COLORS[i], limit,
+}));
+export const CLASS_IDS = DIVISIONS.map(d => d.id);
 export const divisionInfo = id => DIVISIONS.find(d => d.id === id) || null;
 export const divisionRank = id => DIVISIONS.findIndex(d => d.id === id);
-
-// Riegel's formula, used only for the provisional Division.
-export const equivalent5k = (meters, seconds) => seconds * Math.pow(5000 / meters, 1.06);
-
-export function divisionFor(records) {
-  const runs = records.filter(r => r.source === 'gps' && r.completed && r.target >= 1000 && r.seconds > 0);
-  if (!runs.length) return null;
-  const best = Math.min(...runs.map(r => equivalent5k(r.target, r.seconds)));
+// 5 km equivalent bounds of a class: [fastest, slowest).
+export const classBounds = id => {
+  const i = divisionRank(id);
+  if (i < 0) return null;
+  return [i === 9 ? 13 * 60 : CLASS_LIMITS[i + 1], i === 0 ? 60 * 60 : CLASS_LIMITS[i]];
+};
+export function classForSeconds(fiveK) {
   let found = DIVISIONS[0];
-  for (const d of DIVISIONS) if (best < d.limit) found = d;
+  for (const d of DIVISIONS) if (fiveK < d.limit) found = d;
   return found.id;
 }
+
+// Riegel's formula: converts a timed run to its 5 km equivalent.
+export const equivalent5k = (meters, seconds) => seconds * Math.pow(5000 / meters, 1.06);
+
+// Seasons: four a year (Jan-Mar, Apr-Jun, Jul-Sep, Oct-Dec).
+export const SEASON_NAMES = ['冬', '春', '夏', '秋'];
+export function seasonOf(date = new Date()) {
+  const d = typeof date === 'string' ? new Date(date + 'T12:00:00') : date;
+  const q = Math.floor(d.getMonth() / 3);
+  return { year: d.getFullYear(), q, id: d.getFullYear() + '-Q' + (q + 1), name: d.getFullYear() + ' ' + SEASON_NAMES[q] + 'シーズン',
+    start: dateKey(new Date(d.getFullYear(), q * 3, 1)), end: dateKey(new Date(d.getFullYear(), q * 3 + 3, 0)) };
+}
+export function previousSeason(season) {
+  return seasonOf(new Date(season.year, season.q * 3 - 1, 15));
+}
+export const daysLeftInSeason = (now = new Date()) =>
+  Math.max(0, Math.round((new Date(seasonOf(now).end + 'T23:59:59') - now) / 864e5));
+
+const timedRuns = records => records.filter(r => r.source === 'gps' && r.completed && r.target >= 1000 && r.seconds > 0);
+// Your class: judged from this season's runs, or the previous season's if you have not run yet this season.
+export function divisionFor(records, now = null) {
+  let runs = timedRuns(records);
+  if (now) {
+    const cur = seasonOf(now), prev = previousSeason(cur);
+    const inCur = runs.filter(r => r.date >= cur.start && r.date <= cur.end);
+    runs = inCur.length ? inCur : runs.filter(r => r.date >= prev.start && r.date <= prev.end);
+  }
+  if (!runs.length) return null;
+  return classForSeconds(Math.min(...runs.map(r => equivalent5k(r.target, r.seconds))));
+}
+export const classFor = (records, now = new Date()) => divisionFor(records, now);
 
 export const PB_DISTANCES = [1000, 3000, 5000, 10000, 21097.5, 42195];
 export const distanceName = m =>
@@ -95,7 +127,7 @@ export function postText(post) {
       return { tag: '体力テスト', title: 'Yo-Yo IR1 ' + d.meters + ' m クリア', detail: '自己申告' };
     case 'division_up': {
       const info = divisionInfo(d.division);
-      return { tag: 'ランク', title: 'ランク「' + (info ? info.name : d.division) + '」に昇格', detail: '' };
+      return { tag: '階級', title: (info ? info.name + '（' + info.label + '）' : d.division) + 'に昇格', detail: '' };
     }
     case 'cup_created':
       return { tag: '大会', title: '大会「' + d.name + '」を開催', detail: distanceName(d.meters) + '　' + d.start + '〜' + d.end + '　コード ' + d.code };

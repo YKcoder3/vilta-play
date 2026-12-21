@@ -112,6 +112,7 @@ export async function showRouteMap(el,points,{note=''}={}){
  map.on('error',()=>{if(!el.querySelector('.map-warn')){const w=document.createElement('p');w.className='map-warn';w.textContent='地図の一部を読み込めませんでした。';el.appendChild(w)}});
  map.on('load',()=>{
   map.resize();map.fitBounds(routeBounds(ps),{padding:44,duration:0,maxZoom:16.5});
+  setTimeout(()=>{try{map.resize();map.fitBounds(routeBounds(ps),{padding:44,duration:0,maxZoom:16.5})}catch{}},350);
   map.addSource('route',{type:'geojson',data:lineFC(ps)});
   map.addSource('pace',{type:'geojson',data:{type:'FeatureCollection',features:paceFeatures(ps)}});
   map.addLayer({id:'route-casing',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],12,6,17,12]}});

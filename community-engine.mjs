@@ -4,7 +4,7 @@
 import { dateKey } from './core.mjs';
 
 export const SHARE_OPTIONS = ['both', 'friends', 'team', 'none'];
-export const DIVISION_IDS = ['bronze', 'silver', 'gold', 'platinum', 'diamond'];
+export const DIVISION_IDS = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10'];
 export const PB_DISTANCES = [1000, 3000, 5000, 10000, 21097.5, 42195];
 const CLIENT_POST_TYPES = ['note', 'run', 'pb', 'cpu_win', 'shuttle', 'yoyo', 'division_up'];
 const MAX_POSTS = 60, MAX_COMMENTS = 30, MAX_TEAMS_EACH = 5, MAX_CUPS_EACH = 10, MAX_GROUPS = 2000;
@@ -102,9 +102,20 @@ export function createCommunity({ now, profiles, fail, randomId, randomCode, ini
       if (!text) fail('ひとことを入力してください。');
       return { text };
     }
-    if (type === 'run' || type === 'pb') {
+    if (type === 'pb') {
       const m = meters();
       return { meters: m, seconds: seconds(m), source: d.source === 'manual' ? 'manual' : 'gps' };
+    }
+    if (type === 'run') {
+      const m = meters();
+      const out = { meters: m, seconds: seconds(m), source: d.source === 'manual' ? 'manual' : 'gps' };
+      const title = cleanText(d.title, 30), caption = cleanText(d.caption, 140);
+      if (title) out.title = title;
+      if (caption) out.caption = caption;
+      if (typeof d.photo === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.photo) && d.photo.length <= 160000) out.photo = d.photo;
+      if (Array.isArray(d.route) && d.route.length >= 2 && d.route.length <= 120 &&
+        d.route.every(p => Array.isArray(p) && p.length === 2 && finite(p[0], -90, 90) && finite(p[1], -180, 180))) out.route = d.route.map(p => [+p[0], +p[1]]);
+      return out;
     }
     if (type === 'cpu_win') {
       const m = meters();
@@ -120,7 +131,7 @@ export function createCommunity({ now, profiles, fail, randomId, randomCode, ini
       if (!Number.isInteger(+d.meters) || !finite(d.meters, 40, 5000) || +d.meters % 40) fail('距離が無効です。');
       return { meters: +d.meters };
     }
-    if (!DIVISION_IDS.includes(d.division)) fail('Divisionが無効です。');
+    if (!DIVISION_IDS.includes(d.division)) fail('階級が無効です。');
     return { division: d.division };
   }
 

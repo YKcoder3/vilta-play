@@ -45,6 +45,7 @@ export function createCommunityUI({
   notify = () => {},
   getStats = () => null,
   getRecords = () => [],
+  getTitles = () => [],
   redraw = () => {},
   onUpdate = () => {},
 }) {
@@ -125,46 +126,42 @@ export function createCommunityUI({
     return d ? '<span class="cm-division" style="--div:' + d.color + '">' + d.name + '</span>' : '';
   };
 
+  // Route drawn as a small inline map shape (no tiles), like a Strava activity preview.
+  function routeSvg(route) {
+    if (!Array.isArray(route) || route.length < 2) return '';
+    const lat = route.map(p => p[0]), lon = route.map(p => p[1]), cos = Math.cos((Math.min(...lat) + Math.max(...lat)) / 2 * Math.PI / 180);
+    const w = 600, h = 260, dx = Math.max(1e-5, (Math.max(...lon) - Math.min(...lon)) * cos), dy = Math.max(1e-5, Math.max(...lat) - Math.min(...lat)), sc = Math.min((w - 40) / dx, (h - 40) / dy);
+    const xy = p => [((w - dx * sc) / 2 + (p[1] - Math.min(...lon)) * cos * sc).toFixed(1), (h - ((h - dy * sc) / 2 + (p[0] - Math.min(...lat)) * sc)).toFixed(1)];
+    const d = 'M' + route.map(p => xy(p).join(' ')).join('L'), [sx, sy] = xy(route[0]), [ex, ey] = xy(route.at(-1));
+    return '<svg class="sv-route" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="走ったルート"><rect width="' + w + '" height="' + h + '" fill="#e8ece4"/><path d="' + d + '" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="' + d + '" fill="none" stroke="#e06d4e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="' + sx + '" cy="' + sy + '" r="8" fill="#2fbf71" stroke="#fff" stroke-width="3"/><circle cx="' + ex + '" cy="' + ey + '" r="8" fill="#172b3d" stroke="#fff" stroke-width="3"/></svg>';
+  }
+  const paceOf = (m, s) => (m > 0 ? clock(s / (m / 1000)) : '—');
+  function actions(p) {
+    return '<div class="sv-actions"><button data-social="c-cheer" data-id="' + E(p.id) + '" aria-pressed="' + p.cheered + '"><span aria-hidden="true">👏</span>' + (p.cheers || '応援') + '</button><button data-social="c-comments" data-id="' + E(p.id) + '" aria-expanded="' + openComments.has(p.id) + '"><span aria-hidden="true">💬</span>' + (p.comments.length || 'コメント') + '</button></div>' +
+      (p.comments.length ? '<div class="sv-comments">' + p.comments.slice(-5).map(c => '<p><b>' + E(c.name) + '</b> ' + E(c.text) + (c.removable ? ' <button class="cm-x" data-social="c-delete-comment" data-id="' + E(p.id) + '" data-comment="' + E(c.id) + '" aria-label="コメントを削除">×</button>' : '') + '</p>').join('') + '</div>' : '') +
+      (openComments.has(p.id) ? '<div class="cm-comment-line"><input data-social-input="comment:' + E(p.id) + '" maxlength="100" placeholder="コメント・応援メッセージ" value="' + E(comments.get(p.id) || '') + '" aria-label="コメント"><button class="friend-secondary" data-social="c-comment" data-id="' + E(p.id) + '">送信</button></div>' : '');
+  }
   function postCard(p, { compact = false } = {}) {
-    const t = postText(p);
-    const cup = p.type === 'cup_created' ? (data?.cups || []).find(c => c.id === p.data.cupId) : null;
-    const draft = comments.get(p.id) || '';
-    return (
-      '<article class="cm-post' + (p.mine ? ' is-mine' : '') + '" data-type="' + E(p.type) + '" style="--accent:' + (POST_COLORS[p.type] || '#78979a') + '">' +
-      '<div class="cm-post-head">' + monogram(p.author.name) +
-      '<button class="cm-name" data-social="c-profile" data-id="' + E(p.author.id) + '">' + E(p.author.name) + '</button>' +
-      '<small>' + timeAgo(p.at) + '</small>' +
-      (p.mine && !compact ? '<button class="cm-x" data-social="c-delete-post" data-id="' + E(p.id) + '" aria-label="投稿を削除">×</button>' : '') +
-      '</div><div class="cm-post-body"><div>' + (t.tag ? '<span class="cm-ribbon">' + t.tag + '</span>' : '') + '<b>' + E(t.title) + '</b>' +
-      (t.detail ? '<small>' + E(t.detail) + '</small>' : '') + '</div></div>' +
-      (p.type === 'cup_created' && !cup && !p.mine && !compact
-        ? '<button class="social-action cm-entry" data-social="c-cup-join" data-id="' + E(p.data.code) + '">この大会にエントリー</button>'
-        : '') +
-      (compact
-        ? ''
-        : '<div class="cm-post-actions"><button data-social="c-cheer" data-id="' + E(p.id) + '" aria-pressed="' + p.cheered + '">応援 ' + (p.cheers || '') + '</button><button data-social="c-comments" data-id="' + E(p.id) + '" aria-expanded="' + openComments.has(p.id) + '">コメント ' + (p.comments.length || '') + '</button></div>' +
-          (p.comments.length
-            ? '<div class="cm-comments">' +
-              p.comments.slice(-5).map(c =>
-                '<p><b>' + E(c.name) + '</b> ' + E(c.text) +
-                (c.removable ? ' <button class="cm-x" data-social="c-delete-comment" data-id="' + E(p.id) + '" data-comment="' + E(c.id) + '" aria-label="コメントを削除">×</button>' : '') +
-                '</p>').join('') + '</div>'
-            : '') +
-          (openComments.has(p.id) ? '<div class="cm-comment-line"><input data-social-input="comment:' + E(p.id) + '" maxlength="100" placeholder="コメント・応援メッセージ" value="' + E(draft) + '" aria-label="コメント"><button class="friend-secondary" data-social="c-comment" data-id="' + E(p.id) + '">送信</button></div>' : '')) +
-      '</article>'
-    );
+    const t = postText(p), d = p.data || {}, accent = POST_COLORS[p.type] || '#78979a';
+    const head = '<div class="sv-head">' + monogram(p.author.name) + '<div class="sv-who"><button class="cm-name" data-social="c-profile" data-id="' + E(p.author.id) + '">' + E(p.author.name) + '</button><small>' + timeAgo(p.at) + (p.type === 'run' ? '　' + (d.source === 'manual' ? '手入力' : 'GPS') : '') + '</small></div>' +
+      (p.mine && !compact ? '<button class="cm-x" data-social="c-delete-post" data-id="' + E(p.id) + '" aria-label="投稿を削除">×</button>' : '') + '</div>';
+    if (p.type === 'run') {
+      return '<article class="sv-post' + (compact ? ' is-compact' : '') + '">' + head +
+        '<h3 class="sv-title">' + E(d.title || 'ランニング') + '</h3>' + (d.caption ? '<p class="sv-caption">' + E(d.caption) + '</p>' : '') +
+        '<div class="sv-stats"><div><small>距離</small><b>' + (d.meters / 1000).toFixed(2) + '<span> km</span></b></div><div><small>タイム</small><b>' + clock(d.seconds) + '</b></div><div><small>ペース</small><b>' + paceOf(d.meters, d.seconds) + '<span> /km</span></b></div></div>' +
+        (!compact && (d.photo || d.route) ? '<div class="sv-media' + (d.photo && d.route ? ' two' : '') + '">' + (d.photo ? '<img src="' + E(d.photo) + '" alt="ランの写真" loading="lazy">' : '') + (d.route ? routeSvg(d.route) : '') + '</div>' : '') +
+        (compact ? '' : actions(p)) + '</article>';
+    }
+    return '<article class="sv-post sv-badge' + (compact ? ' is-compact' : '') + '" style="--accent:' + accent + '">' + head +
+      '<div class="sv-achieve"><span class="sv-achieve-icon" aria-hidden="true">' + ({ pb: '★', cpu_win: '🏆', shuttle: '⇄', yoyo: '⇄', division_up: '▲', note: '✎' }[p.type] || '●') + '</span><div>' + (t.tag ? '<small>' + E(t.tag) + '</small>' : '') + '<b>' + E(t.title) + '</b>' + (t.detail ? '<small>' + E(t.detail) + '</small>' : '') + '</div></div>' +
+      (compact ? '' : actions(p)) + '</article>';
   }
 
   function feedTab() {
-    const share = data.share;
-    return (
-      '<div class="cm-composer"><textarea data-social-input="note" maxlength="140" rows="2" placeholder="ランの記録を投稿">' + E(drafts.note) + '</textarea>' +
-      '<div><small>公開範囲：' + SHARE_LABELS[share] + '　<button class="cm-link" data-social="c-profile" data-id="' + E(me().id) + '">変更</button></small><button class="friend-secondary" data-social="c-post">投稿</button></div></div>' +
-      (share === 'none' ? '<p class="friend-note">共有しない設定のため、あなたの投稿・達成はフレンドに表示されません。</p>' : '') +
-      (data.feed.some(p => !HIDDEN_POSTS.has(p.type))
-        ? data.feed.filter(p => !HIDDEN_POSTS.has(p.type)).map(p => postCard(p)).join('')
-        : '<p class="friend-note">まだ投稿はありません。</p>')
-    );
+    const share = data.share, posts = data.feed.filter(p => !HIDDEN_POSTS.has(p.type));
+    return (share === 'none' ? '<p class="friend-note">共有しない設定のため、あなたの記録はフレンドに表示されません。</p>' : '') +
+      (posts.length ? '<div class="sv-feed">' + posts.map(p => postCard(p)).join('') + '</div>'
+        : '<div class="sv-empty"><b>まだ投稿はありません</b><p>ランを保存すると、記録の画面から写真つきでシェアできます。</p></div>');
   }
 
   function rankTab() {
@@ -258,6 +255,26 @@ export function createCommunityUI({
     );
   }
 
+  function titlesOf(person, mine) {
+    const s = person.stats || {}, t = [];
+    const d = divisionInfo(s.division);
+    if (d) t.push(d.name + '　' + d.label);
+    if (s.pbs?.[21097.5]) t.push('ハーフ完走');
+    if (s.pbs?.[10000] && s.pbs[10000] < 45 * 60) t.push('10km サブ45');
+    if (s.pbs?.[5000] && s.pbs[5000] < 20 * 60) t.push('5km サブ20');
+    if (s.shuttle >= 90) t.push('シャトルラン 90回超え');
+    if (s.yoyo >= 1600) t.push('Yo-Yo 1600m');
+    if (s.totalMeters >= 500000) t.push('累計500km');
+    const own = mine ? getTitles() : [];
+    const all = [...own.map(x => x.name), ...t];
+    return '<h2 class="social-h2">称号</h2>' + (all.length ? '<div class="sv-titles">' + all.slice(0, 12).map(x => '<span class="title-chip">' + E(x) + '</span>').join('') + '</div>' : '<p class="friend-note">まだ称号はありません。</p>');
+  }
+  function classRanking(focus) {
+    const people = [{ ...me(), you: true }, ...data.people.filter(p => p.friend)].filter(p => p.stats);
+    const rows = people.map(p => ({ p, d: divisionInfo(p.stats.division), t: p.stats.pbs?.[5000] || Infinity })).sort((a, b) => (b.d?.level || 0) - (a.d?.level || 0) || a.t - b.t);
+    if (rows.length < 2) return '';
+    return '<h2 class="social-h2">フレンドの階級ランキング</h2>' + rows.map((r, i) => '<div class="social-stat sv-class-row' + (r.p.id === focus ? ' is-focus' : '') + '"><b>' + (i + 1) + '　' + E(r.p.name) + (r.p.you ? '（あなた）' : '') + '</b><span>' + (r.d ? divisionChip(r.d.id) : '未判定') + (Number.isFinite(r.t) ? '　5km ' + clock(r.t) : '') + '</span></div>').join('');
+  }
   function profileView(id) {
     const mine = id === me().id;
     const person = mine ? { ...me(), friend: false } : data.people.find(p => p.id === id);
@@ -276,8 +293,9 @@ export function createCommunityUI({
       : '';
     return (
       '<button class="race-back cm-back" data-social="c-back">‹ 戻る</button>' +
+      (person.friend ? '<button class="sv-challenge" data-social="race" data-id="' + E(person.id) + '">' + E(person.name) + 'さんと対戦する</button>' : '') +
       '<div class="cm-profile">' + monogram(person.name) + '<div><h2>' + E(person.name) + '</h2>' + divisionChip(s?.division) +
-      (s?.division ? '<small>ランク（5km換算の自己ベストで判定）</small>' : '') + '</div></div>' +
+      (s?.division ? '<small>' + (divisionInfo(s.division)?.label || '') + '　5km換算の記録で判定</small>' : '') + '</div></div>' +
       (s
         ? '<div class="cm-stats"><div><b>' + (s.weekMeters / 1000).toFixed(1) + '</b><small>直近7日 km</small></div><div><b>' + (s.totalMeters / 1000).toFixed(1) + '</b><small>累計 km</small></div><div><b>' + s.totalRuns + '</b><small>ラン回数</small></div></div>' +
           '<h2 class="social-h2">自己ベスト</h2>' +
@@ -290,7 +308,7 @@ export function createCommunityUI({
               (s.yoyo ? '<div class="social-stat"><b>Yo-Yo IR1</b><span>' + s.yoyo + ' m</span></div>' : '')
             : '')
         : '<p class="friend-note">' + (mine ? 'ランを保存すると記録がここにまとまります。' : 'この人は記録を共有していません。') + '</p>') +
-      compare +
+      compare + titlesOf(person, mine) + classRanking(id) +
       (mine
         ? '<h2 class="social-h2">共有範囲</h2><div class="cm-share">' +
           Object.entries(SHARE_LABELS).map(([k, l]) => '<button data-social="c-share" data-id="' + k + '" aria-pressed="' + (data.share === k) + '">' + l + '</button>').join('') +

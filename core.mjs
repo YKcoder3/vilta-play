@@ -23,15 +23,26 @@ export const cpuMeters=(paceSeconds,elapsed,target)=>Math.min(target,elapsed*100
 export function secondsInput(value){const parts=String(value).trim().split(':');if(parts.length<2||parts.length>3||parts.some(p=>!/^\d+$/.test(p)))return NaN;const n=parts.map(Number);if(n.at(-1)>=60||(n.length===3&&n[1]>=60))return NaN;return n.reduce((s,x)=>s*60+x,0)}
 
 // A virtual field is paced around the selected target, not a set of real people.
-export const RACE_COLORS=['#7bd5e6','#72b4f3','#f4ce6d','#a8dc8b','#c2a2fa'];
-export function buildRaceField(target,basePace,pb=null,{demo=false,onlyPB=false}={}){
- const offsets=[-.10,-.045,0,.05,.11];
+export const RACE_COLORS=['#7bd5e6','#72b4f3','#f4ce6d','#a8dc8b','#c2a2fa','#ff9fb6','#ffb36b','#8fe3c8','#d6d36b'];
+// Opponents carry a name and a bib number so a race reads like a real start list.
+export const RUNNER_NAMES=['ハヤト','ミサキ','リョウ','アオイ','ケンジ','サクラ','ユウマ','ナナミ','タクミ','ヒナ','ソウタ','メイ','レオ','カナ','ダイチ','ユイ','カイト','リン','ショウ','マオ'];
+const seeded=n=>{let x=(n>>>0)||1;return ()=>{x^=x<<13;x>>>=0;x^=x>>>17;x^=x<<5;x>>>=0;return x/4294967296}};
+export function startList(count,seed=1){
+ const rnd=seeded(seed*2654435761),names=[...RUNNER_NAMES],out=[],used=new Set();
+ for(let i=0;i<count;i++){const j=Math.floor(rnd()*names.length),name=names.splice(j,1)[0]||'ランナー'+(i+1);let bib;do{bib=String(100+Math.floor(rnd()*900))}while(used.has(bib));used.add(bib);out.push({name,bib})}
+ return out;
+}
+const LANES=[-2.65,-1.4,1.35,2.65,-.58,2.0,-2.05,.25,-3.2];
+const HUES=[145,205,0,65,265,320,35,180,95];
+export function buildRaceField(target,basePace,pb=null,{demo=false,onlyPB=false,noPB=false,offsets=[-.10,-.045,0,.05,.11],seed=null,names=null}={}){
+ const list=names||startList(offsets.length,seed??Math.round(target+basePace*7));
  const field=onlyPB?[]:offsets.map((d,i)=>{
   const paceSeconds=Math.max(120,Math.round(basePace*(1+d)));
-  return {id:'cpu-'+(i+1),name:'CPU '+(i+1),color:RACE_COLORS[i],paceSeconds,finishTime:target/1000*paceSeconds,lane:[-2.65,-1.4,1.35,2.65,-.58][i],hue:[145,205,0,65,265][i]};
+  return {id:'cpu-'+(i+1),name:list[i].name,bib:list[i].bib,color:RACE_COLORS[i%RACE_COLORS.length],paceSeconds,finishTime:target/1000*paceSeconds,lane:LANES[i%LANES.length],hue:HUES[i%HUES.length]};
  });
- if(pb&&Number.isFinite(pb.seconds)&&pb.seconds>0)field.push({id:'pb',name:'自己ベスト',color:'#f4eee3',record:pb,finishTime:pb.seconds,lane:.63,hue:190,ghost:true});
- else if(demo){const paceSeconds=Math.round(basePace*1.02);field.push({id:'pb-demo',name:'PB（サンプル）',color:'#f4eee3',paceSeconds,finishTime:target/1000*paceSeconds,lane:.63,hue:190,ghost:true});}
+ if(noPB&&!onlyPB)return field;
+ if(pb&&Number.isFinite(pb.seconds)&&pb.seconds>0)field.push({id:'pb',name:'自己ベスト',bib:'PB',color:'#f4eee3',record:pb,finishTime:pb.seconds,lane:.63,hue:190,ghost:true});
+ else if(demo){const paceSeconds=Math.round(basePace*1.02);field.push({id:'pb-demo',name:'自己ベスト（例）',bib:'PB',color:'#f4eee3',paceSeconds,finishTime:target/1000*paceSeconds,lane:.63,hue:190,ghost:true});}
  return field;
 }
 export function raceStandings(field,meters,elapsed,target,actualFinish=null){
@@ -51,5 +62,5 @@ export function gapLabel(m){
 export function raceResults(field,seconds){
  const all=[...field,{id:'you',name:'あなた',color:'#ff7059',finishTime:seconds}].sort((a,b)=>a.finishTime-b.finishTime);
  let rank=0,placed=0,prev=null;
- return all.map(r=>{if(r.ghost)return {id:r.id,name:r.name,color:r.color,finishTime:r.finishTime,rank:null,ghost:true,gapSeconds:r.finishTime-seconds};placed++;if(!prev||Math.abs(r.finishTime-prev.finishTime)>=.01)rank=placed;prev=r;return {id:r.id,name:r.name,color:r.color,finishTime:r.finishTime,rank,gapSeconds:r.finishTime-seconds}});
+ return all.map(r=>{if(r.ghost)return {id:r.id,name:r.name,bib:r.bib,color:r.color,finishTime:r.finishTime,rank:null,ghost:true,gapSeconds:r.finishTime-seconds};placed++;if(!prev||Math.abs(r.finishTime-prev.finishTime)>=.01)rank=placed;prev=r;return {id:r.id,name:r.name,bib:r.bib,color:r.color,finishTime:r.finishTime,rank,gapSeconds:r.finishTime-seconds}});
 }

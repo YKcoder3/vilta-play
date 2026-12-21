@@ -185,14 +185,23 @@ export function gait(id,meters,now=(globalThis.performance?.now?.()??Date.now())
 }
 const MAX_FRAMES_PER_SEC=10;
 export function resetGait(){gaitState.clear()}
-function runner(ctx,p,z,x,phase,name,rival,stopped,color='#ffd47c',hue=0){
+// Name tag over a rival: a white race bib with the number, then the runner's name.
+function nameTag(ctx,sx,labelY,name,bib,color,H){
+ const fs=Math.max(10,Math.min(13,H*.12)),nameW=[...name].length*fs*.95+12,bibW=bib?String(bib).length*fs*.68+12:0,ww=nameW+bibW,cw=ctx.canvas?.width||1e5,tx=Math.max(ww/2+2,Math.min(cw-ww/2-2,sx)),x0=tx-ww/2,h=fs+9;
+ ctx.fillStyle='#152331e8';ctx.fillRect(x0,labelY-h/2,ww,h);
+ if(bib){ctx.fillStyle='#f6f1e6';ctx.fillRect(x0+2,labelY-h/2+2,bibW-3,h-4);ctx.fillStyle=color;ctx.fillRect(x0+2,labelY-h/2+2,bibW-3,2.5);textScene(ctx,String(bib),x0+2+(bibW-3)/2,labelY+.5,fs*.92,'#152331')}
+ else{ctx.fillStyle=color;ctx.fillRect(x0,labelY-h/2,3,h)}
+ textScene(ctx,name,x0+bibW+nameW/2,labelY,fs,color);
+ polygon(ctx,[[sx-4,labelY+h/2],[sx+4,labelY+h/2],[sx,labelY+h/2+6]],color);
+}
+function runner(ctx,p,z,x,phase,name,rival,stopped,color='#ffd47c',hue=0,bib=''){
  if(z<1.8||z>173)return;
  const [sx,ground]=p.point(z,x),u=p.scale(z),H=u*1.76;if(H<4)return;
  const frame=stopped?1:Math.floor((((phase*.68)%4)+4)%4);
  const lift=stopped?0:Math.abs(Math.sin(phase*Math.PI*.68/2))*H*.028;
  ctx.save();if(rival&&(name.startsWith('PB')||name==='自己ベスト'||name==='ペースメーカー'))ctx.globalAlpha=.7;const painted=atlasSprite(ctx,'runners',frame,rival?1:0,4,2,sx,ground-lift,H,1);ctx.restore();
  if(painted){
-  if(rival&&name&&H>13){const labelY=ground-H-13,ww=Math.max(34,name.length*8+10),tx=Math.max(ww/2,Math.min((ctx.canvas?.width||1e5)-ww/2,sx));ctx.fillStyle='#152331e3';ctx.fillRect(tx-ww/2,labelY-9,ww,18);ctx.fillStyle=color;ctx.fillRect(tx-ww/2,labelY-9,3,18);textScene(ctx,name,tx+1,labelY,Math.max(9,Math.min(12,H*.12)),color);polygon(ctx,[[sx-4,labelY+9],[sx+4,labelY+9],[sx,labelY+15]],color)}
+  if(rival&&name&&H>13){nameTag(ctx,sx,ground-H-13,name,bib,color,H)}
   return;
  }
  let f=stopped?0:Math.sin(phase),k=stopped?0:Math.cos(phase),bob=stopped?0:Math.abs(k)*H*.022,hip=ground-H*.43-bob,shoulder=ground-H*.77-bob,head=ground-H*.91-bob,b=H*.125;
@@ -207,11 +216,11 @@ function runner(ctx,p,z,x,phase,name,rival,stopped,color='#ffd47c',hue=0){
  polygon(ctx,[[sx-b,shoulder+H*.025],[sx-b*.49,shoulder-H*.025],[sx+b*.49,shoulder-H*.025],[sx+b,shoulder+H*.025],[sx+b*.68,hip-H*.036],[sx-b*.68,hip-H*.036]],shirt);
  polygon(ctx,[[sx-b,shoulder+H*.025],[sx-b*.55,shoulder-H*.02],[sx-b*.33,hip-H*.036],[sx-b*.68,hip-H*.036]],dark);
  polygon(ctx,[[sx+b*.49,shoulder-H*.025],[sx+b,shoulder+H*.025],[sx+b*.68,hip-H*.036],[sx+b*.46,hip-H*.036]],edge);
- if(H>28){ctx.fillStyle='#f2eadb';ctx.fillRect(sx-b*.54,shoulder+H*.085,b*1.08,H*.099);textScene(ctx,rival?'02':'V!',sx,shoulder+H*.137,Math.max(6,H*.061),'#162c3b')}
+ if(H>28){ctx.fillStyle='#f2eadb';ctx.fillRect(sx-b*.54,shoulder+H*.085,b*1.08,H*.099);textScene(ctx,rival?(bib||'00'):'V!',sx,shoulder+H*.137,Math.max(6,H*.061),'#162c3b')}
  if(f>0){leg(1,-1);arm(-1,1)}else{leg(-1,1);arm(1,-1)}
  ctx.fillStyle=skin;ctx.fillRect(sx-H*.033,head+H*.04,H*.066,H*.095);
  oval(ctx,sx,head,H*.080,H*.090,'#1d292d');oval(ctx,sx+H*.014,head+H*.004,H*.066,H*.081,'#343b37');
- if(rival&&name&&H>12){const labelY=head-H*.17,ww=Math.max(34,H*.73);ctx.fillStyle='#152331d9';ctx.fillRect(sx-ww/2,labelY-12,ww,18);textScene(ctx,name,sx,labelY-3,Math.max(9,Math.min(13,H*.115)),'#ffe3a5');polygon(ctx,[[sx-4,labelY+6],[sx+4,labelY+6],[sx,labelY+12]],'#ffd47c')}
+ if(rival&&name&&H>12)nameTag(ctx,sx,head-H*.2,name,bib,color,H)
 }
 export function drawRaceFrame(canvas,{meters=0,target=1000,opponent=0,rivals=null,course='stadium',time=0,paused=false,rivalName='CPU',finishing=false}={}){
  const ctx=canvas?.getContext?.('2d');if(!ctx||typeof ctx.createLinearGradient!=='function')return;
@@ -237,7 +246,7 @@ export function drawRaceFrame(canvas,{meters=0,target=1000,opponent=0,rivals=nul
  for(const r of field){const z=r.meters-cam;if(!r.finished&&z>3.2&&z<Math.min(172,p.far-4))objects.push({z,type:'rival',x:r.lane||1.4,r})}
  objects.push({z:7.2,type:'you',x:0});
  objects.sort((a,b)=>b.z-a.z);
- for(const o of objects){switch(o.type){case'tree':tree(ctx,p,o.z,o.x,o.seed,'broad');break;case'pine':tree(ctx,p,o.z,o.x,o.seed,'pine');break;case'rock':rock(ctx,p,o.z,o.x,o.seed);break;case'building':building(ctx,p,o.z,o.x,o.seed);break;case'rail':signalPost(ctx,p,o.z,o.x,'rail');break;case'lamp':signalPost(ctx,p,o.z,o.x,'lamp');break;case'stand':stadiumStand(ctx,p,o.z,o.x,o.seed);break;case'gate':gate(ctx,p,o.z,target-meters,roadHalf,stage);break;case'rival':{const g=gait(o.r.id||o.r.name,o.r.meters);runner(ctx,p,o.z,o.x,g.phase,o.r.id==='pb-demo'?'PB例':o.r.id==='pb'?'自己ベスト':o.r.name,true,!g.moving||o.r.finished,o.r.color,o.r.hue);break}case'you':{const g=gait('you',meters);runner(ctx,p,o.z,o.x,g.phase,'YOU',false,!g.moving);break}}}
+ for(const o of objects){switch(o.type){case'tree':tree(ctx,p,o.z,o.x,o.seed,'broad');break;case'pine':tree(ctx,p,o.z,o.x,o.seed,'pine');break;case'rock':rock(ctx,p,o.z,o.x,o.seed);break;case'building':building(ctx,p,o.z,o.x,o.seed);break;case'rail':signalPost(ctx,p,o.z,o.x,'rail');break;case'lamp':signalPost(ctx,p,o.z,o.x,'lamp');break;case'stand':stadiumStand(ctx,p,o.z,o.x,o.seed);break;case'gate':gate(ctx,p,o.z,target-meters,roadHalf,stage);break;case'rival':{const g=gait(o.r.id||o.r.name,o.r.meters);runner(ctx,p,o.z,o.x,g.phase,o.r.ghost?(o.r.id==='pacer'?'ペースメーカー':'自己ベスト'):o.r.name,true,!g.moving||o.r.finished,o.r.color,o.r.hue,o.r.ghost?'':o.r.bib);break}case'you':{const g=gait('you',meters);runner(ctx,p,o.z,o.x,g.phase,'YOU',false,!g.moving);break}}}
  // Slight vignette is part of the scene, preserving the original game UI.
  const vignette=ctx.createLinearGradient(0,h*.64,0,h);vignette.addColorStop(0,'#14243200');vignette.addColorStop(1,'#14243255');ctx.fillStyle=vignette;ctx.fillRect(0,h*.64,w,h*.36);
  if(finishing){ctx.fillStyle='#f6e9ce22';ctx.fillRect(0,0,w,h)}
