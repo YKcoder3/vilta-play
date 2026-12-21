@@ -1850,3 +1850,18 @@ body{background:#0d1c28}
 .pcb-tools[hidden]{display:none}
 .pr-place{flex:none;white-space:nowrap}
 .pr-title{min-width:0}
+/* In-app number pad */
+.keypad-layer{position:fixed;inset:0;z-index:120;background:#0b1820a6;display:flex;align-items:flex-end;justify-content:center}
+.keypad-layer[hidden]{display:none}
+.keypad{width:min(520px,100%);background:#152a36;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px #0006;animation:kp-up .18s ease-out}
+.keypad-head{display:flex;justify-content:space-between;align-items:baseline;padding:4px 6px 12px}
+.keypad-head span{color:#abc1c4;font-weight:800;font-size:14px}
+.keypad-head b{font-size:38px;color:#fff;font-variant-numeric:tabular-nums}.keypad-head small{font-size:16px;color:#abc1c4}
+.keypad-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.keypad-keys button{height:56px;border-radius:12px;background:#1f3b4a;color:#fff;font-size:24px;font-weight:800}
+.keypad-keys button:active{background:#2e5568}
+.keypad-actions{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:12px}
+.keypad-actions .btn{margin:0;min-height:50px}
+input[data-keypad]{caret-color:transparent;cursor:pointer}
+@keyframes kp-up{from{transform:translateY(40px);opacity:.5}to{transform:none;opacity:1}}
+.keypad-actions .btn.outline{background:#0f2029;border:1px solid #78979a;color:#f5eee0}

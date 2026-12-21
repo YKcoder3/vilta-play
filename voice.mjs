@@ -138,9 +138,15 @@ export function createCommentator(){
  };
 }
 
+// Let VILTA's sounds play on top of music apps (Spotify etc.) instead of taking over the audio.
+// Safari 16.4+ supports the Audio Session API; without it the browser decides.
+export function mixWithMusic(){
+ try{const a=globalThis.navigator?.audioSession;if(a&&a.type!=='ambient')a.type='ambient';return !!a}catch{return false}
+}
+export const canMixWithMusic=()=>!!globalThis.navigator?.audioSession;
 // Speech output with a priority queue. Higher priority (lower number) can cut in on commentary.
 export function createVoice(getSettings){
- const synth=globalThis.speechSynthesis;
+ const synth=globalThis.speechSynthesis;mixWithMusic();
  let queue=[],speaking=null,audio=null,serial=0,watchdog=null;
  const cfg=()=>({...DEFAULT_VOICE,...(getSettings()||{})});
  const now=()=>globalThis.performance?.now?.()??Date.now();
@@ -162,7 +168,10 @@ export function createVoice(getSettings){
    synth.speak(u);
   }catch{cancelCurrent()}
  }
- const unlock=()=>{try{const AC=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AC)return;audio=audio||new AC();if(audio.state==='suspended')audio.resume().catch(()=>{})}catch{}};
+ let idle=null;
+ // The beep context runs only while a beep plays, so it never holds on to the phone's audio.
+ const unlock=()=>{try{mixWithMusic();const AC=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AC)return;audio=audio||new AC();clearTimeout(idle);if(audio.state==='suspended')audio.resume().catch(()=>{})}catch{}};
+ const release=ms=>{clearTimeout(idle);idle=setTimeout(()=>{try{audio?.state==='running'&&audio.suspend().catch(()=>{})}catch{}},ms)};
  const api={
   unlock,
   say(text,p=PRIORITY.status,{force=false,expiresIn=null,replace=false}={}){
@@ -180,7 +189,7 @@ export function createVoice(getSettings){
    const c=cfg();if(c.beepVolume<=0)return;unlock();if(!audio)return;
    const t=audio.currentTime,end=t+ms/1000,o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.setValueAtTime(freq,t);
    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.001,.24*c.beepVolume),t+.012);g.gain.exponentialRampToValueAtTime(.0001,end);
-   o.connect(g);g.connect(audio.destination);o.start(t);o.stop(end+.02);o.onended=()=>{o.disconnect();g.disconnect()};
+   o.connect(g);g.connect(audio.destination);o.start(t);o.stop(end+.02);o.onended=()=>{o.disconnect();g.disconnect()};release(ms+600);
   }catch{}},
   // A two-note finish cue, distinct from the countdown and measurement beep.
   finishCue(){api.beep(880,150);setTimeout(()=>api.beep(1320,220),170)},

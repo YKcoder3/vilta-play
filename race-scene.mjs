@@ -45,7 +45,7 @@ export function routePoint(p,course='hakone',target=400){
 let skyImages={};
 export function loadRaceArt(){if(typeof Image==='undefined')return;
  for(const stage of ['coast','forest','city','stadium','hakone']){const im=new Image();im.src='assets/horizon-'+stage+'.webp';skyImages[stage]=im;}
- for(const a of ['runners','props','surfaces','terrain']){const im=new Image();if(a==='runners')im.addEventListener('load',()=>prepareMotion(im),{once:true});im.src='assets/'+a+'.webp';skyImages[a]=im;}
+ for(const a of ['runners','props','surfaces','terrain']){const im=new Image();if(a==='runners'){if(typeof im.addEventListener==='function')im.addEventListener('load',()=>prepareMotion(im),{once:true});else im.onload=()=>prepareMotion(im)}im.src='assets/'+a+'.webp';skyImages[a]=im;}
 }
 export function setRaceArt(art){skyImages=art;if(art.runners?.naturalWidth)prepareMotion(art.runners)}
 const ready=im=>im&&(im.complete===undefined||im.complete)&&(im.naturalWidth||im.width);
