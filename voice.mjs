@@ -5,6 +5,7 @@
 
 export const PRIORITY={safety:0,signal:1,status:2,coach:3,commentary:4};
 export const STYLES=[
+ ['hype','熱狂実況'],
  ['broadcast','スポーツ中継'],
  ['game','ゲーム実況'],
  ['hot','熱血コーチ'],
@@ -12,7 +13,7 @@ export const STYLES=[
  ['info','情報のみ']
 ];
 export const FREQUENCIES=[['low','少なめ'],['normal','ふつう'],['high','多め']];
-export const DEFAULT_VOICE={enabled:true,style:'broadcast',frequency:'normal',voiceVolume:1,beepVolume:.8,voiceName:'',rate:1.05};
+export const DEFAULT_VOICE={enabled:true,style:'hype',frequency:'normal',voiceVolume:1,beepVolume:.8,voiceName:'',rate:1.05};
 
 const NATURAL=/(natural|neural|premium|enhanced|online|siri|google|o-ren|nanami|keita|kyoko|otoya|hattori|ayumi|haruka|ichiro|sayaka)/i;
 export function rankVoices(voices){
@@ -38,8 +39,26 @@ const T={
  finishSolo:{broadcast:'ゴール！お疲れさまでした。',game:'ゴール！ナイスラン！',hot:'ゴール！最後までやり切った！',calm:'ゴールです。お疲れさまでした。',info:'ゴール。'},
  status:{broadcast:'{dist}キロ、ペースは{pace}。',game:'{dist}キロ、ペース{pace}！',hot:'{dist}キロ、ペース{pace}！',calm:'{dist}キロ、ペースは{pace}です。',info:'{dist}キロ。ペース{pace}。'}
 };
+// 熱狂実況: several lines per moment so it never sounds canned.
+const HYPE={
+ start:['さあ号砲が鳴った！{field}熱いレースの幕開けだー！','スタートしました！{field}ここから一歩も譲れない戦いが始まります！'],
+ overtake:['抜いたー！{name}をかわして{rank}位！会場がどよめいています！','来た来た来たー！{name}を捉えた！これで{rank}位浮上！','なんという加速！{name}を一気にパス！{rank}位だー！'],
+ overtaken:['あーっと！{name}が並びかけて前へ！{rank}位に後退！まだだ、まだ終わらない！','{name}が仕掛けてきた！{rank}位！ここで食らいつけるか！'],
+ gapAhead:['前を行く{name}まで{gap}！射程圏内だ！','{name}の背中が見えている！その差わずか{gap}！'],
+ gapBehind:['後ろから{name}が迫る！差は{gap}！逃げろー！','{name}が{gap}後ろでじっと狙っている！'],
+ km:['{km}キロ通過！このラップ{split}！リズムは最高だ！','{km}キロ！ラップ{split}！まだまだ脚は残っているぞ！'],
+ remaining:['残り{rem}！ここからが本当の勝負だ！','残り{rem}！観客のボルテージも最高潮！'],
+ lastSpurt:['ラスト{rem}！すべてを出し切れー！','ラスト{rem}！腕を振れ！前だけを見ろー！'],
+ ref:['{name}に対して{diff}！記録更新が見えてきたか！','{name}と比べて{diff}！ここが踏ん張りどころ！'],
+ lap:['{lap}周目に突入！スタンドが沸いています！'],
+ finishWin:['ゴール！！優勝だー！最高のフィニッシュ！','やったー！トップでゴールイン！今日の主役はあなただ！'],
+ finish:['ゴール！{rank}位でフィニッシュ！最後まで本当によく走った！','ゴールイン！{rank}位！胸を張っていい走りだ！'],
+ finishSolo:['ゴール！完走おめでとう！最高の走りだった！'],
+ status:['{dist}キロ地点、ペース{pace}！いい流れできています！']
+};
 export function fill(key,style,vars={}){
- const t=T[key]?.[style]||T[key]?.broadcast||'';
+ const h=style==='hype'&&HYPE[key];
+ const t=h?h[Math.floor(Math.random()*h.length)]:T[key]?.[style]||T[key]?.broadcast||'';
  return t.replace(/\{(\w+)\}/g,(_,k)=>vars[k]??'');
 }
 export const speakGap=m=>{m=Math.abs(m);return m>=1000?(m/1000).toFixed(1)+'キロ':Math.max(1,Math.round(m/5)*5)+'メートル'};
@@ -49,7 +68,7 @@ export const speakPace=s=>!Number.isFinite(s)||s<=0?'計測中':Math.floor(s/60)
 // Commentary engine: compares each update with the previous one and decides what is worth saying.
 export function createCommentator(){
  let prev=null,lastGapAt=-1e9,lastStatusAt=-1e9,said=new Set();
- const gapEvery={low:120,normal:60,high:35},statusEvery={low:300,normal:180,high:90};
+ const gapEvery={low:120,normal:60,high:35},statusEvery={low:300,normal:180,high:90},hypeFactor=s=>s==='hype'?.6:1;
  return {
   reset(){prev=null;lastGapAt=-1e9;lastStatusAt=-1e9;said=new Set()},
   // state: {s, meters, target, scores (with rank/gap/ghost), lap, pace}
@@ -72,7 +91,7 @@ export function createCommentator(){
     for(const mark of [3000,2000,1000,500,200,100])if(rem<=mark&&state.target>mark*1.5&&!said.has('r'+mark)){said.add('r'+mark);out.push({p:PRIORITY.status,text:fill(mark<=200?'lastSpurt':'remaining',st,{rem:speakGap(mark)})});break}}
    if(state.lap&&state.lap>1&&!said.has('lap'+state.lap)){said.add('lap'+state.lap);out.push({p:PRIORITY.commentary,text:fill('lap',st,{lap:state.lap})})}
    // Gaps to the runners ahead and behind, and to the reference runners.
-   if(state.s-lastGapAt>=gapEvery[fq]&&you){lastGapAt=state.s;
+   if(state.s-lastGapAt>=gapEvery[fq]*hypeFactor(st)&&you){lastGapAt=state.s;
     const ahead=racers.filter(r=>r.gap>0&&!r.finished).sort((a,b)=>a.gap-b.gap)[0],behind=racers.filter(r=>r.gap<0).sort((a,b)=>b.gap-a.gap)[0];
     if(ahead)out.push({p:PRIORITY.commentary,text:fill('gapAhead',st,{name:ahead.name,gap:speakGap(ahead.gap)})});
     if(behind&&(fq!=='low'))out.push({p:PRIORITY.commentary,text:fill('gapBehind',st,{name:behind.name,gap:speakGap(behind.gap)})});
@@ -96,7 +115,7 @@ export function createVoice(getSettings){
   if(!synth||speaking||!queue.length)return;
   queue.sort((a,b)=>a.p-b.p);const item=queue.shift(),c=cfg(),u=new SpeechSynthesisUtterance(item.text),v=pickVoice();
   if(v){u.voice=v;u.lang=v.lang}else u.lang='ja-JP';
-  u.rate=c.rate||1.05;u.pitch=1;u.volume=Math.max(0,Math.min(1,c.voiceVolume));
+  const hype=c.style==='hype';u.rate=(c.rate||1.05)*(hype?1.12:1);u.pitch=hype?1.15:1;u.volume=Math.max(0,Math.min(1,c.voiceVolume));
   speaking=item;u.onend=u.onerror=()=>{speaking=null;pump()};
   synth.speak(u);
  }

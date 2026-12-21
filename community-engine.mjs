@@ -83,6 +83,13 @@ export function createCommunity({ now, profiles, fail, randomId, randomCode, ini
       const v = pbs[d];
       if (finite(v, (d / 1000) * MIN_PACE, 200000)) out.pbs[d] = Math.round(+v * 10) / 10;
     }
+    // What the runner chose not to show. Hidden values are dropped here, not just hidden on screen.
+    const h = s.hidden && typeof s.hidden === 'object' ? s.hidden : {};
+    out.hidden = { titles: !!h.titles, pbs: !!h.pbs, runs: !!h.runs, distance: !!h.distance };
+    if (out.hidden.pbs) { out.pbs = {}; out.shuttle = 0; out.yoyo = 0; }
+    if (out.hidden.runs) { out.weekRuns = 0; out.totalRuns = 0; }
+    if (out.hidden.distance) { out.weekMeters = 0; out.totalMeters = 0; }
+    if (Array.isArray(s.titles) && !out.hidden.titles) out.titles = s.titles.slice(0, 12).map(t => cleanText(t, 24)).filter(Boolean);
     return out;
   }
 
@@ -108,7 +115,7 @@ export function createCommunity({ now, profiles, fail, randomId, randomCode, ini
     }
     if (type === 'run') {
       const m = meters();
-      const out = { meters: m, seconds: seconds(m), source: d.source === 'manual' ? 'manual' : 'gps' };
+      const out = d.hideTime ? { meters: m, hideTime: true, source: d.source === 'manual' ? 'manual' : 'gps' } : { meters: m, seconds: seconds(m), source: d.source === 'manual' ? 'manual' : 'gps' };
       const title = cleanText(d.title, 30), caption = cleanText(d.caption, 140);
       if (title) out.title = title;
       if (caption) out.caption = caption;

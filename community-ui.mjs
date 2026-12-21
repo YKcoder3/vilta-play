@@ -148,7 +148,7 @@ export function createCommunityUI({
     if (p.type === 'run') {
       return '<article class="sv-post' + (compact ? ' is-compact' : '') + '">' + head +
         '<h3 class="sv-title">' + E(d.title || 'ランニング') + '</h3>' + (d.caption ? '<p class="sv-caption">' + E(d.caption) + '</p>' : '') +
-        '<div class="sv-stats"><div><small>距離</small><b>' + (d.meters / 1000).toFixed(2) + '<span> km</span></b></div><div><small>タイム</small><b>' + clock(d.seconds) + '</b></div><div><small>ペース</small><b>' + paceOf(d.meters, d.seconds) + '<span> /km</span></b></div></div>' +
+        '<div class="sv-stats"><div><small>距離</small><b>' + (d.meters / 1000).toFixed(2) + '<span> km</span></b></div>' + (d.hideTime ? '<div class="sv-hidden"><small>タイム</small><b>非公開</b></div>' : '<div><small>タイム</small><b>' + clock(d.seconds) + '</b></div><div><small>ペース</small><b>' + paceOf(d.meters, d.seconds) + '<span> /km</span></b></div>') + '</div>' +
         (!compact && (d.photo || d.route) ? '<div class="sv-media' + (d.photo && d.route ? ' two' : '') + '">' + (d.photo ? '<img src="' + E(d.photo) + '" alt="ランの写真" loading="lazy">' : '') + (d.route ? routeSvg(d.route) : '') + '</div>' : '') +
         (compact ? '' : actions(p)) + '</article>';
     }
@@ -257,6 +257,8 @@ export function createCommunityUI({
 
   function titlesOf(person, mine) {
     const s = person.stats || {}, t = [];
+    if (s.hidden?.titles) return '<h2 class="social-h2">称号</h2><p class="friend-note">非公開</p>';
+    if (Array.isArray(s.titles)) return '<h2 class="social-h2">称号</h2>' + (s.titles.length ? '<div class="sv-titles">' + s.titles.map(x => '<span class="title-chip">' + E(x) + '</span>').join('') + '</div>' : '<p class="friend-note">まだ称号はありません。</p>');
     const d = divisionInfo(s.division);
     if (d) t.push(d.name + '　' + d.label);
     if (s.pbs?.[21097.5]) t.push('ハーフ完走');
@@ -297,9 +299,10 @@ export function createCommunityUI({
       '<div class="cm-profile">' + monogram(person.name) + '<div><h2>' + E(person.name) + '</h2>' + divisionChip(s?.division) +
       (s?.division ? '<small>' + (divisionInfo(s.division)?.label || '') + '　5km換算の記録で判定</small>' : '') + '</div></div>' +
       (s
-        ? '<div class="cm-stats"><div><b>' + (s.weekMeters / 1000).toFixed(1) + '</b><small>直近7日 km</small></div><div><b>' + (s.totalMeters / 1000).toFixed(1) + '</b><small>累計 km</small></div><div><b>' + s.totalRuns + '</b><small>ラン回数</small></div></div>' +
+        ? '<div class="cm-stats"><div><b>' + (s.hidden?.distance ? '—' : (s.weekMeters / 1000).toFixed(1)) + '</b><small>直近7日 km</small></div><div><b>' + (s.hidden?.distance ? '—' : (s.totalMeters / 1000).toFixed(1)) + '</b><small>累計 km</small></div><div><b>' + (s.hidden?.runs ? '—' : s.totalRuns) + '</b><small>ラン回数</small></div></div>' +
+          (s.hidden?.distance || s.hidden?.runs ? '<p class="friend-note">' + [s.hidden.distance && '距離', s.hidden.runs && 'ラン回数'].filter(Boolean).join('・') + 'は非公開です。</p>' : '') +
           '<h2 class="social-h2">自己ベスト</h2>' +
-          (PB_DISTANCES.some(d => s.pbs?.[d])
+          (s.hidden?.pbs ? '<p class="friend-note">非公開</p>' : PB_DISTANCES.some(d => s.pbs?.[d])
             ? PB_DISTANCES.filter(d => s.pbs?.[d]).map(d => '<div class="social-stat"><b>' + distanceName(d) + '</b><span>' + clock(s.pbs[d]) + '</span></div>').join('')
             : '<p class="friend-note">GPSの距離指定ランを完走すると表示されます。</p>') +
           (s.shuttle || s.yoyo

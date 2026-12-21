@@ -116,7 +116,7 @@ export function postText(post) {
     case 'note':
       return { tag: '', title: d.text, detail: '' };
     case 'run':
-      return { tag: 'ラン', title: km(d.meters) + ' を ' + clock(d.seconds) + ' で走った', detail: d.source === 'manual' ? '手入力・未検証' : 'GPS計測' };
+      return { tag: 'ラン', title: km(d.meters) + (d.hideTime ? ' を走った' : ' を ' + clock(d.seconds) + ' で走った'), detail: d.source === 'manual' ? '手入力・未検証' : 'GPS計測' };
     case 'pb':
       return { tag: '自己ベスト', title: distanceName(d.meters) + ' 自己ベスト更新 ' + clock(d.seconds), detail: 'GPS計測' };
     case 'cpu_win':
