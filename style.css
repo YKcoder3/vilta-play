@@ -1791,3 +1791,62 @@ body{background:#0d1c28}
 .friend-member.has-hc{box-shadow:inset 3px 0 0 #ec9677}
 .friend-hc-tools{display:grid;gap:6px;margin:8px 0 2px}
 .friend-hc-mini{font-style:normal;font-size:10px;color:#ffe3c6;background:#e06d4e55;border-radius:4px;padding:0 3px}
+
+/* ===== v0.20 result screen ===== */
+.pr-screen{padding:calc(62px + env(safe-area-inset-top)) 14px 24px;background:radial-gradient(120% 60% at 50% 0%,#2a4a5a 0%,#122330 60%)}
+.pr-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:6px 2px 14px}
+.pr-title small{display:block;color:#ffe3c6;font-size:13px;font-weight:800;letter-spacing:.02em}
+.pr-title h1{font-size:44px;line-height:1;font-weight:1000;font-style:italic;color:#fff;letter-spacing:-.01em;text-shadow:0 4px 0 #e06d4e;animation:pr-pop .5s cubic-bezier(.2,1.4,.4,1) both}
+.pr-jp{display:block;font-size:15px;font-style:normal;color:#ffe3c6;text-shadow:none;letter-spacing:.1em;margin-top:6px}
+.pr-place{display:flex;align-items:baseline;gap:2px;padding:6px 14px;border-radius:14px;background:#0b1820;border:2px solid #ec9677;animation:pr-pop .6s .15s cubic-bezier(.2,1.4,.4,1) both}
+.pr-place b{font-size:58px;line-height:1;font-weight:1000;font-style:italic;color:#fff}
+.pr-place span{font-size:20px;font-weight:900;color:#fff}.pr-place small{font-size:13px;color:#abc1c4;margin-left:4px}
+.pr-place.top1{border-color:#f2c14e;box-shadow:0 0 0 4px #f2c14e33,0 0 30px #f2c14e55}.pr-place.top1 b{color:#f2c14e}
+.pr-place.top2 b{color:#dfe6ea}.pr-place.top3 b{color:#e2a37a}
+.pr-board{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.pr-row{display:grid;grid-template-columns:44px 36px minmax(0,1fr) auto;align-items:center;gap:8px;height:46px;padding:0 14px 0 0;background:linear-gradient(90deg,#0b1820f0,#1a3341e6);border:1px solid #ffffff14;border-radius:4px 10px 10px 4px;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,0 0);color:#fff;opacity:0;transform:translateX(70%);animation:pr-in .42s cubic-bezier(.2,.9,.3,1.05) forwards;animation-delay:calc(var(--i)*85ms + .25s)}
+.pr-rank{height:100%;display:grid;place-items:center;font-size:24px;font-weight:1000;font-style:italic;color:#fff;background:#ffffff12;border-right:1px solid #ffffff1a}
+.pr-row.top1 .pr-rank{background:linear-gradient(180deg,#f7d778,#c89a2c);color:#2b1f0b}
+.pr-row.top2 .pr-rank{background:linear-gradient(180deg,#eef2f4,#9fb0b8);color:#1c2a31}
+.pr-row.top3 .pr-rank{background:linear-gradient(180deg,#f0b48c,#a8653e);color:#2a1408}
+.pr-row .bib-mini{margin:0}
+.pr-name{font-size:17px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr-time{font-size:19px;font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.pr-row.is-you{background:linear-gradient(90deg,#f2c14e,#ffe08a);color:#1d1a10;border-color:#fff3c4;box-shadow:0 0 0 2px #fff6d1,0 6px 18px #f2c14e55;transform:translateX(70%) scale(1.02);animation-name:pr-in-you}
+.pr-row.is-you .pr-rank{background:#1d1a10;color:#ffe08a}
+.pr-row.is-ghost{opacity:0;filter:saturate(.4)}
+.pr-row.is-ghost .pr-rank{font-size:13px;color:#8fd8d2}
+.pr-note{color:#9fb6ba;font-size:12px;margin:6px 2px 0}
+.pr-me{margin:16px 0 4px;padding:16px;border-radius:16px;background:#0b1820e6;border:1px solid #2f4b58;opacity:0;animation:pr-up .5s forwards;animation-delay:calc(var(--i)*85ms + .45s)}
+.pr-me-time small{display:block;color:#ec9677;font-size:12px;font-weight:900;letter-spacing:.06em}
+.pr-me-time b{display:block;font-size:56px;line-height:1.05;font-weight:1000;font-style:italic;color:#fff;font-variant-numeric:tabular-nums}
+.pr-me-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.pr-me-stats small{display:block;color:#abc1c4;font-size:11px}.pr-me-stats b{font-size:20px;color:#fff;font-variant-numeric:tabular-nums}.pr-me-stats b span{font-size:12px;color:#abc1c4}
+.pr-splits{display:flex;gap:6px;overflow-x:auto;margin-top:12px;padding-bottom:2px}
+.pr-splits span{flex:none;padding:6px 10px;border-radius:8px;background:#1a3341;color:#fff;font-weight:800;font-variant-numeric:tabular-nums;font-size:14px}
+.pr-splits small{display:block;color:#abc1c4;font-size:10px;font-weight:700}
+@keyframes pr-in{to{opacity:1;transform:none}}
+@keyframes pr-in-you{to{opacity:1;transform:scale(1.02)}}
+@keyframes pr-up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes pr-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+.pr-row.is-ghost{animation-name:pr-in-ghost}
+@keyframes pr-in-ghost{to{opacity:.75;transform:none}}
+@media (prefers-reduced-motion:reduce){.pr-row,.pr-me,.pr-title h1,.pr-place{animation:none;opacity:1;transform:none}.pr-row.is-ghost{opacity:.75}}
+.pr-screen .result-action,.pr-screen .actions,.pr-screen .field{margin-top:14px}
+
+/* Photo card */
+.photo-card-block{margin:16px 0 6px;padding:14px;border-radius:16px;background:#10222c;border:1px solid #2f4b58}
+.pcb-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.pcb-head h2{font-size:17px;color:#fff}
+.pcb-frame{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;color:#e9eee4}
+.pcb-frame input{width:18px;height:18px;accent-color:#e06d4e}
+.pcb-preview img{display:block;width:100%;border-radius:10px;aspect-ratio:4/5;object-fit:cover;background:#0b1820}
+.pcb-empty{aspect-ratio:4/5;max-height:300px;width:100%;border-radius:10px;border:2px dashed #3d5a66;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:16px;background:repeating-linear-gradient(135deg,#0b1820,#0b1820 12px,#0f202a 12px,#0f202a 24px)}
+.pcb-empty b{color:#ffe3c6;font-size:15px}.pcb-empty small{color:#9fb6ba;font-size:12px}
+.pcb-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.pcb-actions .camera-btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;margin:0;cursor:pointer}
+.pcb-actions .camera-btn:nth-child(3){grid-column:1/-1}
+.pcb-tools{display:flex;gap:16px;justify-content:center;margin-top:10px}
+.pcb-tools[hidden]{display:none}
+.pr-place{flex:none;white-space:nowrap}
+.pr-title{min-width:0}
