@@ -1781,3 +1781,13 @@ body{background:#0d1c28}
 .cup-fixed small{display:block;color:#abc1c4;font-size:12px}.cup-fixed b{display:block;font-size:34px;color:#fff;margin:2px 0}
 #shell .tm-sub .tm-content{padding-top:calc(62px + env(safe-area-inset-top))}
 .tm-subhead{position:sticky;top:calc(50px + env(safe-area-inset-top));z-index:6;background:#122330f2;padding:8px 0 6px;margin:0 -2px}
+/* Friend battle handicap */
+.friend-member{flex-wrap:wrap}
+.friend-hc{display:flex;align-items:center;gap:6px;margin-left:auto}
+.friend-hc button{width:32px;height:32px;border-radius:50%;border:1px solid #78979a;background:#10222c;color:#f5eee0;font-size:17px;line-height:1}
+.friend-hc button[disabled]{opacity:.35}
+.friend-hc b{min-width:74px;text-align:center;font-size:13px;color:#ffe3c6;font-variant-numeric:tabular-nums}
+.friend-hc-badge{margin-left:auto;font-size:12px;font-weight:900;color:#10222c;background:#ffe3c6;border-radius:999px;padding:2px 9px}
+.friend-member.has-hc{box-shadow:inset 3px 0 0 #ec9677}
+.friend-hc-tools{display:grid;gap:6px;margin:8px 0 2px}
+.friend-hc-mini{font-style:normal;font-size:10px;color:#ffe3c6;background:#e06d4e55;border-radius:4px;padding:0 3px}

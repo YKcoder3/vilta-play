@@ -10,10 +10,11 @@ const roomToken=()=>Array.from(roomRandom(24),x=>x.toString(16).padStart(2,'0'))
 const roomCode=()=>Array.from(roomRandom(6),x=>ROOM_CODE_CHARS[x&31]).join('');
 export class RoomError extends Error{constructor(message,status=400){super(message);this.status=status}}
 const fail=(message,status)=>{throw new RoomError(message,status)};
+export const maxHeadStart=target=>Math.max(0,Math.min(5000,Math.floor((target-100)/10)*10));
 export function createRoomService({now=()=>Date.now(),maxRooms=500,maxMembers=8,idleMs=2*60*60*1000}={}){
  const rooms=new Map();
  function sweep(){const t=now();for(const [id,r] of rooms){if(t-r.touchedAt>idleMs||t-r.createdAt>24*60*60*1000)rooms.delete(id)}}
- function member(name,r,profileId=null){const index=r.members.length;return {id:roomToken().slice(0,12),token:roomToken(),name,profileId,ready:false,pace:315,meters:0,finishedAt:null,withdrawn:false,color:ROOM_COLORS[index],lastSeen:now(),progressAt:null,lastChat:0}}
+ function member(name,r,profileId=null){const index=r.members.length;return {id:roomToken().slice(0,12),token:roomToken(),name,profileId,ready:false,pace:315,headStart:0,meters:0,finishedAt:null,withdrawn:false,color:ROOM_COLORS[index],lastSeen:now(),progressAt:null,lastChat:0}}
  function update(r,t=now()){
   if(r.phase==='countdown'&&t>=r.startAt){r.phase='racing';r.lastTick=r.startAt}
   if(r.phase==='racing'){
@@ -23,7 +24,7 @@ export function createRoomService({now=()=>Date.now(),maxRooms=500,maxMembers=8,
    if(r.members.every(m=>m.withdrawn||m.finishedAt!==null)){r.phase='finished';r.finishedAt=t}
   }
  }
- function snapshot(r,user){const t=now();update(r,t);return {room:{code:r.code,hostId:r.hostId,course:r.course,target:r.target,kind:r.kind,phase:r.phase,startAt:r.startAt,serverNow:t,messages:r.messages.map(x=>({...x})),members:r.members.map(m=>({id:m.id,name:m.name,profileId:m.profileId,ready:m.ready,pace:m.pace,meters:m.meters,finishedAt:m.finishedAt,withdrawn:m.withdrawn,color:m.color,online:t-m.lastSeen<20000}))},selfId:user.id}}
+ function snapshot(r,user){const t=now();update(r,t);return {room:{code:r.code,hostId:r.hostId,course:r.course,target:r.target,kind:r.kind,phase:r.phase,startAt:r.startAt,serverNow:t,messages:r.messages.map(x=>({...x})),members:r.members.map(m=>({id:m.id,name:m.name,profileId:m.profileId,ready:m.ready,pace:m.pace,headStart:m.headStart||0,meters:m.meters,finishedAt:m.finishedAt,withdrawn:m.withdrawn,color:m.color,online:t-m.lastSeen<20000}))},selfId:user.id}}
  function get(code){sweep();const r=rooms.get(String(code||'').trim().toUpperCase());if(!r)fail('ルームが見つかりません。コードを確認してください。',404);update(r);return r}
  function auth(data){const r=get(data.code),m=r.members.find(x=>x.token===data.token&&!x.withdrawn);if(!m)fail('参加情報が無効です。再参加してください。',403);m.lastSeen=r.touchedAt=now();return [r,m]}
  function needHost(r,m){if(r.hostId!==m.id)fail('ホストだけが設定できます。',403)}
@@ -48,7 +49,13 @@ export function createRoomService({now=()=>Date.now(),maxRooms=500,maxMembers=8,
    case'configure':{
     waiting(r);needHost(r,m);const target=Number(data.target),course=data.course,kind=data.kind;
     if(!Number.isFinite(target)||target<100||target>42195||!ROOM_COURSES.includes(course)||!['demo','gps'].includes(kind))fail('距離・コース・計測方式を確認してください。');
-    r.target=target;r.course=course;r.kind=kind;for(const p of r.members)p.ready=false;break;
+    r.target=target;r.course=course;r.kind=kind;for(const p of r.members){p.ready=false;p.headStart=Math.min(p.headStart||0,maxHeadStart(target))}break;
+   }
+   // Handicap: the host gives a runner a head start in metres. They start that far ahead and need to run that much less.
+   case'handicap':{
+    waiting(r);needHost(r,m);const p=r.members.find(x=>x.id===data.id),v=Number(data.meters);
+    if(!p)fail('参加者が見つかりません。',404);if(!Number.isFinite(v)||v<0||v>maxHeadStart(r.target))fail('ハンデは0〜'+maxHeadStart(r.target)+'mで設定してください。');
+    p.headStart=Math.round(v/10)*10;for(const x of r.members)x.ready=false;break;
    }
    case'ready':waiting(r);m.ready=data.ready===true;break;
    case'chat':{
@@ -61,13 +68,14 @@ export function createRoomService({now=()=>Date.now(),maxRooms=500,maxMembers=8,
    }
    case'start':{
     waiting(r);needHost(r,m);if(r.members.length<2||!r.members.every(p=>p.ready&&t-p.lastSeen<20000))fail('2人以上、全員の準備と接続を確認してください。',409);
-    r.startAt=t+5000;r.phase='countdown';r.lastTick=r.startAt;for(const p of r.members){p.meters=0;p.finishedAt=null;p.withdrawn=false;p.progressAt=r.startAt;}break;
+    r.startAt=t+5000;r.phase='countdown';r.lastTick=r.startAt;for(const p of r.members){p.meters=Math.min(p.headStart||0,r.target);p.finishedAt=null;p.withdrawn=false;p.progressAt=r.startAt;}break;
    }
    case'progress':{
     if(r.kind!=='gps'||r.phase!=='racing')fail('GPSレースの計測中ではありません。',409);
     if(m.finishedAt!==null)break;
-    const value=Number(data.meters),dt=Math.max(0,(t-(m.progressAt??r.startAt))/1000);
-    if(!Number.isFinite(value)||value<m.meters-.001||value>r.target+.01||value-m.meters>dt*10+30)fail('計測値を確認してください。',422);
+    // The client reports the distance actually run; the head start is added here.
+    const run=Number(data.meters),value=run+(m.headStart||0),dt=Math.max(0,(t-(m.progressAt??r.startAt))/1000);
+    if(!Number.isFinite(run)||run<0||value<m.meters-.001||value>r.target+.01||value-m.meters>dt*10+30)fail('計測値を確認してください。',422);
     if(value>=m.meters){m.meters=roomClamp(value,0,r.target);m.progressAt=t;if(m.meters>=r.target)m.finishedAt=t;}
     update(r,t);break;
    }
