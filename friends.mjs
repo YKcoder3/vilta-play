@@ -1,13 +1,14 @@
 import {createRoomService,roomStandings,maxHeadStart} from './room-engine.mjs';
 import {COURSES,drawRaceFrame,drawRaceMiniMap,trackLap} from './race-scene.mjs';
 import {validDistance,clock,pace,checkPoint,gapLabel,kmLabel} from './core.mjs';
+import {createTracker} from './gps-track.mjs';
 /* Friend-room view. Real server mode and explicitly local single-device demo. */
 export function createFriendController({notify=()=>{},go=()=>{},standalone=false,social=null,speech=()=>{},voiceInterval=()=>0}={}){
  const q=(s)=>root?.querySelector(s),E=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  let root=null,session=null,room=null,received=0,service=null,transport='checking',timer=null,raf=null,busy=false,epoch=0,signature='',viewPhase='',sample=null,inviteTarget=null;
  let draft={name:'',code:'',chat:'',target:'1',course:'stadium',kind:'demo',safe:false};
  let voiceWall=0;
- let gpsWatch=null,gpsReady=false,gpsLast=null,gpsMeters=0,gpsPaused=false,gpsStatus='',gpsFixAt=0,lastFrame=0,lastVoice=0,lastVoiceStart=null;
+ let gpsTracker=null,gpsWatch=null,gpsReady=false,gpsLast=null,gpsMeters=0,gpsPaused=false,gpsStatus='',gpsFixAt=0,lastFrame=0,lastVoice=0,lastVoiceStart=null;
  const timeNow=()=>room?room.serverNow+Math.max(0,performance.now()-received):Date.now();
  const self=()=>room?.members.find(m=>m.id===session?.selfId);
  const host=()=>room?.hostId===session?.selfId;
@@ -15,7 +16,7 @@ export function createFriendController({notify=()=>{},go=()=>{},standalone=false
  const secureGPS=()=>!standalone&&globalThis.isSecureContext&&!!navigator.geolocation;
  const shortCourse=()=>COURSES[room?.course]?.label||'陸上競技場';
  const stopGPS=()=>{if(gpsWatch!==null){navigator.geolocation?.clearWatch(gpsWatch);gpsWatch=null}gpsLast=null;gpsReady=false;gpsFixAt=0;gpsPaused=false;gpsStatus='';gpsMeters=0;draft.safe=false};
- const escape=()=>{if(!root)return;root.closest('#shell')?.classList.remove('friend-playing');document.removeEventListener('visibilitychange',onVisibility);epoch++;clearTimeout(timer);timer=null;if(raf!==null&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(raf);raf=null;stopGPS();session=null;room=null;sample=null;inviteTarget=null;service=null;busy=false;root=null;signature='';viewPhase='';transport='checking';};
+ const escape=()=>{if(!root)return;awake(false);root.closest('#shell')?.classList.remove('friend-playing');document.removeEventListener('visibilitychange',onVisibility);epoch++;clearTimeout(timer);timer=null;if(raf!==null&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(raf);raf=null;stopGPS();session=null;room=null;sample=null;inviteTarget=null;service=null;busy=false;root=null;signature='';viewPhase='';transport='checking';};
  async function request(data){
   if(transport==='local')return service.command(data);
   const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),5000);
@@ -60,14 +61,16 @@ export function createFriendController({notify=()=>{},go=()=>{},standalone=false
   gpsReady=false;gpsLast=null;gpsPaused=false;gpsStatus='GPS取得中…';updateGPSStatus();
   gpsWatch=navigator.geolocation.watchPosition(pos=>{
    if(!room||room.kind!=='gps'||gpsPaused)return;
-   const p={lat:pos.coords.latitude,lon:pos.coords.longitude,accuracy:pos.coords.accuracy,t:pos.timestamp};
+   const p={lat:pos.coords.latitude,lon:pos.coords.longitude,accuracy:pos.coords.accuracy,t:pos.timestamp,speed:pos.coords.speed};
    const valid=checkPoint(null,p);if(!valid.ok){gpsStatus=valid.reason;gpsReady=false;gpsLast=null;updateGPSStatus();return}
    gpsReady=true;gpsFixAt=Date.now();gpsStatus='GPS取得済み';
    if(room.startAt&&timeNow()>=room.startAt&&isRace()){
-    const result=checkPoint(gpsLast,p);
-    if(result.ok){gpsMeters=Math.min(room.target,Math.max(gpsMeters,self()?.meters||0)+result.meters);gpsLast=p}
+    // Same tracker as solo runs. gpsMeters is the distance actually run (the head start is added by the room).
+    if(!gpsLast||!gpsTracker)gpsTracker=createTracker();
+    const result=gpsTracker.add(p);
+    if(result.ok){const ran=Math.max(0,(self()?.meters||0)-(self()?.headStart||0));gpsMeters=Math.min(room.target,Math.max(gpsMeters,ran)+result.meters);gpsLast=p}
     else gpsStatus=result.reason;
-   }else gpsLast=null;
+   }else{gpsLast=null;gpsTracker=null}
    updateGPSStatus();
   },err=>{gpsReady=false;gpsLast=null;gpsStatus=err.code===1?'GPSの許可がありません。':'GPS取得に失敗しました。';updateGPSStatus()},{enableHighAccuracy:true,maximumAge:0,timeout:15000})
  }
@@ -100,8 +103,11 @@ export function createFriendController({notify=()=>{},go=()=>{},standalone=false
  function resultRoom(){
   const rows=roomStandings(room,session.selfId),you=rows.find(m=>m.id===session.selfId);return '<div class="friend-result"><h1>レース結果</h1><p>'+E(shortCourse())+'　'+room.target/1000+' km　'+(room.kind==='demo'?'デモ':'GPS試験')+'</p><div class="friend-result-position">'+(you?.finished&&!you.withdrawn?you.rank+'<small>位</small>':'未完走')+'</div><div class="friend-result-list">'+rows.map(m=>'<div class="friend-member"><b class="friend-place">'+(m.withdrawn?'—':m.finished?m.rank:'—')+'</b><i style="background:'+m.color+'"></i><b>'+E(m.name)+(m.id===session.selfId?'（自分）':'')+'</b><small>'+ (m.withdrawn?'中断':m.finished?clock(m.seconds):'未完走')+(m.headStart?'　ハンデ +'+m.headStart+' m':'')+'</small></div>').join('')+'</div><p class="friend-note">試験結果です。公式記録・自己ベスト・個人記録には反映しません。</p>'+(host()?button('rematch','もう一度バトル <span>›</span>','friend-primary'):'<p class="friend-note">ホストの再戦設定を待っています。</p>')+button('leave','ルームを退出','friend-secondary friend-wide')+'</div>';
  }
+ // Keep the screen on during a race (a locked iPhone stops GPS in the browser).
+ let wake=null;
+ const awake=async on=>{try{if(on&&!wake&&navigator.wakeLock?.request){wake=await navigator.wakeLock.request('screen');wake.addEventListener?.('release',()=>{wake=null})}else if(!on&&wake){await wake.release();wake=null}}catch{wake=null}};
  function showUI(force=false){
-  if(!root)return;root.closest('#shell')?.classList.toggle('friend-playing',!!isRace());
+  if(!root)return;root.closest('#shell')?.classList.toggle('friend-playing',!!isRace());awake(!!isRace());
   const phase=room?.phase||'entry',sig=phase==='waiting'?JSON.stringify([room.code,room.hostId,room.course,room.target,room.kind,room.members.map(m=>[m.id,m.ready,m.online,m.pace,m.headStart]),room.messages.map(m=>m.id),!!sample]):phase;
   if(force||sig!==signature){
    const active=root.contains(document.activeElement)?document.activeElement:null,key=active?.dataset?.draft,sel=active?.selectionStart;
